@@ -94,8 +94,8 @@ CREATE TABLE IF NOT EXISTS oauth2_authorization_consent (
     PRIMARY KEY (registered_client_id, principal_name)
 );
 
-CREATE INDEX ix_oauth2_authorization_rpid_pn
-    ON oauth2_authorization (registered_client_id, principal_name);
+-- 注：oauth2_authorization 的辅助索引由 DataInitializer 幂等创建。
+-- MySQL 不支持 CREATE INDEX IF NOT EXISTS，放在 schema.sql 会导致二次启动失败。
 
 -- ===== v1.1.0 联合登录：外部身份绑定 + 审计（不存任何密钥/令牌/授权码） =====
 CREATE TABLE IF NOT EXISTS emis_federated_identity (
@@ -139,5 +139,23 @@ CREATE TABLE IF NOT EXISTS emis_federated_audit (
     client_ip    VARCHAR(64)   DEFAULT NULL,
     user_agent   VARCHAR(255)  DEFAULT NULL,
     subject_mask VARCHAR(64)   DEFAULT NULL COMMENT '掩码后的 subject',
+    extra_info   VARCHAR(1000) DEFAULT NULL COMMENT '脱敏补充；禁存敏感值'
+);
+
+-- ===== v1.1.1 本地账号审计（登录/注册/注销；不含密钥/令牌/密码） =====
+CREATE TABLE IF NOT EXISTS emis_auth_audit (
+    audit_id     BIGINT        AUTO_INCREMENT PRIMARY KEY,
+    event_time   DATETIME      NOT NULL COMMENT '事件时间',
+    event_type   VARCHAR(64)   NOT NULL COMMENT 'LocalAuditEventType',
+    event_result VARCHAR(16)   NOT NULL COMMENT 'success / failure / rejected',
+    error_code   VARCHAR(16)   DEFAULT NULL COMMENT '业务码',
+    request_id   VARCHAR(64)   DEFAULT NULL COMMENT '请求关联 ID',
+    subject_type VARCHAR(16)   DEFAULT NULL COMMENT 'user / client（预留）',
+    user_id      BIGINT        DEFAULT NULL,
+    tenant_id    BIGINT        DEFAULT NULL,
+    client_id    VARCHAR(100)  DEFAULT NULL COMMENT '服务客户端（预留）',
+    client_ip    VARCHAR(64)   DEFAULT NULL,
+    user_agent   VARCHAR(255)  DEFAULT NULL,
+    subject_mask VARCHAR(64)   DEFAULT NULL COMMENT '掩码后的用户名',
     extra_info   VARCHAR(1000) DEFAULT NULL COMMENT '脱敏补充；禁存敏感值'
 );

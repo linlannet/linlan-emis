@@ -1,10 +1,13 @@
 package net.linlan.emis.user.service;
 
+import net.linlan.emis.audit.AuthAuditService;
+import net.linlan.emis.audit.LocalAuditEventType;
 import net.linlan.emis.common.TenantContext;
 import net.linlan.emis.federated.config.FederatedProperties;
 import net.linlan.emis.federated.config.RoleLevels;
 import net.linlan.emis.federated.identity.FederatedIdentityService;
 import net.linlan.emis.federated.identity.UserProvisioningService;
+import net.linlan.emis.scope.ScopeResolver;
 import net.linlan.emis.user.security.JwtUtil;
 import net.linlan.emis.user.dto.LoginRequest;
 import net.linlan.emis.user.dto.LoginResponse;
@@ -29,35 +32,53 @@ public class UserService {
     private final BCryptPasswordEncoder passwordEncoder;
     private final FederatedProperties federatedProperties;
     private final FederatedIdentityService federatedIdentityService;
+    private final AuthAuditService authAuditService;
+    private final ScopeResolver scopeResolver;
 
     public UserService(EmisUserMapper userMapper, JwtUtil jwtUtil, BCryptPasswordEncoder passwordEncoder,
-                       FederatedProperties federatedProperties, FederatedIdentityService federatedIdentityService) {
+                       FederatedProperties federatedProperties, FederatedIdentityService federatedIdentityService,
+                       AuthAuditService authAuditService, ScopeResolver scopeResolver) {
         this.userMapper = userMapper;
         this.jwtUtil = jwtUtil;
         this.passwordEncoder = passwordEncoder;
         this.federatedProperties = federatedProperties;
         this.federatedIdentityService = federatedIdentityService;
+        this.authAuditService = authAuditService;
+        this.scopeResolver = scopeResolver;
     }
 
     public LoginResponse login(LoginRequest request) {
         EmisUser user = userMapper.findByUserName(request.getUserName());
         if (user == null) {
+            authAuditService.failed(LocalAuditEventType.LOCAL_LOGIN_FAILED, null, null,
+                    request.getUserName(), "reason=unknown_user");
             throw new IllegalArgumentException("用户名或密码错误");
         }
         if ("1".equals(user.getStatus())) {
+            authAuditService.rejected(LocalAuditEventType.LOCAL_LOGIN_ACCOUNT_DISABLED,
+                    user.getUserId(), user.getTenantId(), user.getUserName(), "reason=account_disabled");
             throw new IllegalStateException("账号已停用");
         }
         if (UserProvisioningService.FEDERATED_PASSWORD_SENTINEL.equals(user.getPassword())) {
+            authAuditService.rejected(LocalAuditEventType.LOCAL_LOGIN_PASSWORD_UNUSABLE,
+                    user.getUserId(), user.getTenantId(), user.getUserName(), "reason=federated_only_account");
             throw new IllegalArgumentException("用户名或密码错误");
         }
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            authAuditService.failed(LocalAuditEventType.LOCAL_LOGIN_FAILED,
+                    user.getUserId(), user.getTenantId(), user.getUserName(), "reason=bad_password");
             throw new IllegalArgumentException("用户名或密码错误");
         }
-        return toLogin(user);
+        LoginResponse response = toLogin(user);
+        authAuditService.success(LocalAuditEventType.LOCAL_LOGIN_SUCCESS,
+                user.getUserId(), user.getTenantId(), user.getUserName());
+        return response;
     }
 
     public LoginResponse register(RegisterRequest request) {
         if (userMapper.findByUserName(request.getUserName()) != null) {
+            authAuditService.rejected(LocalAuditEventType.LOCAL_REGISTER_FAILED,
+                    null, null, request.getUserName(), "reason=user_name_taken");
             throw new IllegalArgumentException("用户名已存在");
         }
         EmisUser user = new EmisUser();
@@ -71,7 +92,10 @@ public class UserService {
         user.setStatus("0");
         user.setCreatedBy("register");
         userMapper.insert(user);
-        return toLogin(user);
+        LoginResponse response = toLogin(user);
+        authAuditService.success(LocalAuditEventType.LOCAL_REGISTER_SUCCESS,
+                user.getUserId(), user.getTenantId(), user.getUserName());
+        return response;
     }
 
     public UserInfoResponse getCurrentUserInfo() {
@@ -99,13 +123,18 @@ public class UserService {
         int rows = userMapper.softDelete(userId);
         if (rows > 0) {
             federatedIdentityService.invalidateByUser(userId);
+            authAuditService.success(LocalAuditEventType.LOCAL_USER_DELETED, userId, null, null);
+        } else {
+            authAuditService.failed(LocalAuditEventType.LOCAL_USER_DELETE_FAILED, userId, null, null,
+                    "reason=not_found_or_already_deleted");
         }
         return rows;
     }
 
     private LoginResponse toLogin(EmisUser user) {
         LoginResponse response = new LoginResponse();
-        response.setToken(jwtUtil.generateToken(user.getUserId(), user.getUserName(), user.getRoleLevel(), user.getTenantId()));
+        response.setToken(jwtUtil.generateToken(user.getUserId(), user.getUserName(), user.getRoleLevel(),
+                user.getTenantId(), scopeResolver.resolve(user.getRoleLevel())));
         response.setUserId(user.getUserId());
         response.setUserName(user.getUserName());
         response.setNickName(user.getNickName());

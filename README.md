@@ -32,6 +32,18 @@ linlan-emis（代号 **BuddyOne**）是独立部署的多租户身份与访问�
 cd backend && mvn -q -DskipTests clean package
 ```
 
+### TypeScript（server/，暂停）
+
+`server/` 的最终定位是 **DeepSeek Harness 插件**，不是 Java 后端的 BFF。当前仅有临时骨架，**待 1.1.1（Java 后端）稳定后再按 DSH 插件协议重做**；现阶段请以 `backend/`（Java）为准。
+
+TypeScript 工程（pnpm workspace、`packages/`、`tests/`、`package.json`、`tsconfig.base.json`、`pnpm-lock.yaml`）全部收敛在 `server/` 内：
+
+```bash
+cd server && pnpm install
+cd server && pnpm build && pnpm -r build    # API + 共享包
+cd server && pnpm -r test                   # Vitest
+```
+
 ### 本地运行（H2，零外部依赖）
 
 ```bash
@@ -51,7 +63,7 @@ cd backend && mvn -q -DskipTests clean package
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/auth/login` | `{ userName, password }` -> `Result<LoginResponse>` |
+| POST | `/api/auth/login` | `{ userName, password }` -> `Result<LoginResponse>`（Java 8080；TS 8091 同路径转发） |
 | POST | `/api/auth/register` | 注册 |
 | GET | `/api/auth/me` | 当前用户 |
 | DELETE | `/api/auth/user/{id}` | 注销用户（需 roleLevel=0） |
@@ -61,7 +73,13 @@ cd backend && mvn -q -DskipTests clean package
 | GET | `/api/auth/federated/bindings` | 当前用户绑定列表（subject 掩码） |
 | DELETE | `/api/auth/federated/bindings/{bindingId}` | 解绑（仅本人） |
 | GET | `/api/auth/federated/providers` | provider 状态（需 roleLevel=0，仅三个布尔） |
-| GET | `/h2-console` | H2 控制台（本地） |
+| GET | `/h2-console` | H2 控制台（本地，生产关闭） |
+
+#### 登出与令牌边界
+
+- `POST /logout`：登出 **formLogin 浏览器会话**；`GET/POST /connect/logout`：OIDC RP-Initiated Logout，仅结束授权服务器会话。
+- **HS256 平台 JWT 无状态**：签发后至 `exp`（默认 24h）前不可即时吊销；改密/停用需等待过期，重新登录获取新令牌。
+- `POST /oauth2/introspect` 与 `POST /oauth2/revoke` **仅对 SAS 存储的令牌**有效；HS256 平台 JWT 在 introspect 中恒为 `active=false`，不可撤销。下游内省客户端默认关闭，需 `EMIS_OAUTH2_SEED_INTROSPECTOR_*` 显式开启。
 
 ### 联合登录（v1.1.0）
 
@@ -72,6 +90,38 @@ cd backend && mvn -q -DskipTests clean package
 - **令牌**：复用既有 HS256 平台 JWT（claims 与本地登录完全一致）；OIDC 侧仍为 RS256 + `/oauth2/jwks`。
 - **微信内置浏览器**：检测到 `MicroMessenger` 时返回引导页，提示在系统浏览器打开，并保留账号密码登录兜底。
 - **错误码**：`50300` 未配置 / `40110` 取消 / `40111` state 失效 / `40112` code 失效 / `40113` 身份缺失 / `40114` 配置被拒 / `40115` unionid 缺失 / `40310` 未绑定 / `40311` 停用 / `40312` 绑定冲突 / `40313` 最后登录方式 / `40314` 体验租户不可用 / `40910` 邮箱冲突 / `42900` 限流 / `50200` 第三方异常。
+
+### 1.1.1 安全基线与权限（实施中）
+
+```bash
+# 生产数据源（缺任一则启动失败）
+export EMIS_DB_URL='jdbc:mysql://127.0.0.1:3306/emisdb_2.0?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false'
+export EMIS_DB_USERNAME=<user>
+export EMIS_DB_PASSWORD=<rotated-password>
+
+# 平台 JWT（>=32 字节；轮换会使全部 HS256 令牌失效）
+export EMIS_JWT_SECRET=<32B+ random>
+
+# OIDC JWKS（生产 file 模式；standalone 默认 auto 临时密钥）
+export EMIS_OAUTH2_JWK_MODE=file
+export EMIS_OAUTH2_JWK_PRIVATE_KEY_PATH=/run/secrets/emis-jwk.pem
+
+# scope（可一键回滚）
+export EMIS_SCOPE_ENABLED=true
+export EMIS_SCOPE_ROLE_MAPPING_LEVEL_2='openid profile tenant binding:read binding:write'
+
+# 服务客户端（默认关闭；启用时 tenant-id 必填）
+export EMIS_OAUTH2_SERVICE_CLIENT_ENABLED=false
+export EMIS_OAUTH2_SERVICE_CLIENT_CLIENT_SECRET=
+export EMIS_OAUTH2_SERVICE_CLIENT_TENANT_ID=2
+
+# 仅可信代理才开启
+export EMIS_RATE_LIMIT_TRUST_FORWARDED_FOR=false
+```
+
+- `scope` 字典：`openid`、`profile`、`tenant`、`binding:read`、`binding:write`、`user:read`、`audit:read`、`token:introspect`、`token:revoke`；`role_level` 0/1/2 分别映射，level-2 不含 audit/token 类。
+- 缺失 scope 返回 `40320`；1.1.0 旧令牌无 `scope` 时按 `role_level` 兜底。
+- 机器令牌（`client_credentials`）`sub=client_id`，**禁止访问 `/api/**`**，只能访问 SAS/业务约定的资源端点。
 
 配置全部通过环境变量注入，仓库内 yml 不含密钥：
 
@@ -91,11 +141,13 @@ export EMIS_FEDERATED_WECHAT_REDIRECT_URI=http://localhost:8080/api/auth/federat
 
 ## 模块
 
-- `backend/` —— `emis-backend`（Spring Boot 应用，v1.1.0）
-- `test-client/` —— `linlan-emis-test-client`（演示 OIDC 授权码客户端，v1.0.0）
+- `backend/` —— `emis-backend`（Java Spring Boot IAM 核心，v1.1.0）
+- `server/` —— **DeepSeek Harness 插件**（TypeScript，暂停）；pnpm workspace 根，内含 `src/`（Fastify 骨架）、`packages/contracts`（与 Java 对齐的契约）、`packages/api-core`（HTTP/租户上下文）、`tests/`（Vitest）
+- `backend/test-client/` —— `linlan-emis-test-client`（演示 OIDC 授权码客户端，v1.0.0；随 Java 工程统一置于 backend 下）
 - `py-api/` —— Python API（占位）
 - `frontend/` —— Web 控制台（占位）
 - `scripts/` —— `package.sh` / `start-local-jar.sh` / `start-mysql-jar.sh` / `verify-oidc.sh`
+- `docs/1.1.1/` —— v1.1.1 四件套（安全基线补丁 + scope + 服务客户端，规划待实施）
 - `docs/1.1.0/` —— v1.1.0 设计四件套：`spec.md`（联合登录需求规格）/ `design.md`（实现方案）/ `tasks.md`（任务清单）/ `release-v1.1.0-development-notes.md`（交付记录）
 - `docs/1.0.0/` —— 设计四件套：`spec.md`（需求规格）/ `design.md`（技术方案）/ `tasks.md`（任务清单）/ `release-v1.0.0-development-notes.md`（开发说明）；既有设计：`01-architecture.md` / `02-user-tenant-model.md` / `03-oauth2-authorization-server.md` / `04-permission-model.md`
 

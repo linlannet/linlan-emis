@@ -19,8 +19,10 @@ import net.linlan.emis.federated.security.RedirectWhitelist;
 import net.linlan.emis.federated.state.FederatedState;
 import net.linlan.emis.federated.state.FederatedStateService;
 import net.linlan.emis.federated.state.StateCookieSupport;
+import net.linlan.emis.scope.ScopeCatalog;
 import net.linlan.emis.user.security.PublicApi;
 import net.linlan.emis.user.security.RequiresRole;
+import net.linlan.emis.user.security.RequiresScope;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -137,6 +139,7 @@ public class FederatedAuthController {
     }
 
     @RequiresRole(2)
+    @RequiresScope(ScopeCatalog.BINDING_READ)
     @GetMapping("/bindings")
     public Result<List<BindingView>> bindings() {
         Long userId = TenantContext.getUserId();
@@ -144,6 +147,7 @@ public class FederatedAuthController {
     }
 
     @RequiresRole(2)
+    @RequiresScope(ScopeCatalog.BINDING_WRITE)
     @DeleteMapping("/bindings/{bindingId}")
     public Result<BindResult> unbind(@PathVariable Long bindingId) {
         Long userId = TenantContext.getUserId();

@@ -45,6 +45,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 TenantContext.setUserId(jwtUtil.getUserId(claims));
                 TenantContext.setRoleLevel(jwtUtil.getRoleLevel(claims));
                 TenantContext.setTenantId(jwtUtil.getTenantId(claims));
+                TenantContext.setScope(claims.get("scope", String.class));
                 authenticated = true;
             }
             if (!authenticated && defaultDirectorEnabled) {

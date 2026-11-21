@@ -1,6 +1,30 @@
 # 版本
 
 > 各版本详情见 `docs/1.0.0/` 架构文档；以下按模块记录功能更新。
+## 版本号：1.1.1
+- 更新日期：2026-11-19
+- 状态：安全基线补丁 + scope + 服务客户端（Java 后端已实施，测试通过；真实 GitHub/微信手工验证待执行）
+
+- **安全基线补丁（PATCH-01..13）**：
+  - 移除仓库明文数据库口令，生产仅 `EMIS_DB_*` 注入；缺变量启动失败
+  - JWT secret 生产必须 `EMIS_JWT_SECRET` 且 ≥32 字节；standalone 仅本地 dev 值
+  - OIDC JWKS 支持 `file`（PKCS#8 PEM + 稳定 `kid`）与 `standalone auto`；重启不再失效
+  - `/api/auth/register` 增加 5 次/分钟限流；`X-Forwarded-For` 默认不信任
+  - 新增 `emis_auth_audit`（登录/注册/注销 8 类事件，失败降级）
+  - introspect/revoke 种子客户端（默认关闭，仅 SAS 令牌有效）
+  - 修正 1.0.0 架构注记、CHANGELOG 演进分期、§6.1 快照列/头像长度、登出边界
+- **scope（CAND-13）**：封闭字典 v1；角色白名单配置驱动；HS256/SAS 令牌新增 `scope` claim；旧令牌按角色兜底；缺少 scope 返回 `40320`；支持 `EMIS_SCOPE_ENABLED=false` 回滚
+- **服务客户端（CAND-14）**：SAS 原生 `client_credentials`；`sub=client_id`、`tenant_id`/`scope`/`grant_type`/`principal_type` claims；默认关闭、无管理 CRUD；禁止 `/api/**`
+- **测试**：58 项单元测试 + `FederatedLoginIT` 5/5
+
+### 工程结构调整（TypeScript DSH 插件骨架，暂停）
+- **说明**（对齐 dsh-ontology 的 packages/tests/docs 模式；TypeScript 工程全部收敛到 `server/`，Java 工程（`backend` + `test-client`）全部收敛到 `backend/`）：
+  - 新增 `server/` —— TypeScript API（Fastify BFF 网关，默认 8091，转发到 Java `EMIS_BACKEND_URL`），不再使用 Python
+  - 新增 `packages/contracts`（与 Java 对齐的 `Result`/`LoginResponse`/业务码/联合登录 DTO）与 `packages/api-core`
+  - 新增 `tests/`（Vitest）与根 `package.json` / `pnpm-workspace.yaml` / `tsconfig.base.json`
+  - Java 核心保留在 `backend/`；TS 层只做网关，不重写 IAM
+  - `docs/1.1.1/` 四件套（补丁 + scope + 服务客户端）已就绪，代码待实施
+
 ## 版本号：1.1.0
 - 更新日期：2026-11-17
 - 状态：联合登录（GitHub App + 微信扫码）交付
@@ -45,6 +69,6 @@
 
 ## 演进分期
 - **P0（已完成）**：最小后端骨架——本地登录 + JJWT 签发 + `tenant_id`/`role_level` + `TenantContext` + `@RequiresRole`(fail-closed)
-- **P1**：第三方联合登录（GitHub/Google/微信/飞书）+ 短信/OTP 登录
-- **P2**：引入 **spring-authorization-server 1.x** 标准化 OAuth2/OIDC 端点 + JWKS；dsh-java/DSH-Desktop/xiaolan 改造为客户端/资源服务器
+- **P1**（已完成，v1.1.0）：**GitHub App + 微信扫码**两条联合登录（Google/飞书/企微/任意 OIDC 由 dsh-java 自行接入）；短信/OTP 仍为后续候选
+- **P2**（已完成）：**spring-authorization-server 1.x** 标准化 OAuth2/OIDC 端点 + JWKS；dsh-java/DSH-Desktop/xiaolan 作为客户端/资源服务器接入
 - **P3**：`tenant_id` 硬隔离（MyBatis 行级隔离插件）+ 权限语义统一（`role_level`/`@RequiresRole` 与下游对齐）

@@ -37,7 +37,8 @@ public class AuthController {
 
     @PublicApi
     @PostMapping("/register")
-    public Result<LoginResponse> register(@RequestBody RegisterRequest request) {
+    public Result<LoginResponse> register(@RequestBody RegisterRequest request, HttpServletRequest httpRequest) {
+        rateLimitGuard.checkRegister(httpRequest);
         return Result.success(userService.register(request));
     }
 

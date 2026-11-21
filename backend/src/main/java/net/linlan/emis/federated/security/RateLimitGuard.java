@@ -16,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class RateLimitGuard {
 
+    public static final String SCOPE_REGISTER = "local.register";
     public static final String SCOPE_AUTHORIZE = "federated.authorize";
     public static final String SCOPE_CALLBACK = "federated.callback";
     public static final String SCOPE_LOCAL_LOGIN = "local.login";
@@ -25,21 +26,27 @@ public class RateLimitGuard {
 
     private final Map<String, Window> windows = new ConcurrentHashMap<>();
     private final FederatedProperties props;
+    private final ClientIpResolver clientIpResolver;
 
-    public RateLimitGuard(FederatedProperties props) {
+    public RateLimitGuard(FederatedProperties props, ClientIpResolver clientIpResolver) {
         this.props = props;
+        this.clientIpResolver = clientIpResolver;
+    }
+
+    public void checkRegister(HttpServletRequest request) {
+        check(SCOPE_REGISTER, clientIpResolver.resolve(request), props.getRateLimit().getRegisterPerMinute());
     }
 
     public void checkAuthorize(HttpServletRequest request) {
-        check(SCOPE_AUTHORIZE, clientIp(request), props.getRateLimit().getAuthorizePerMinute());
+        check(SCOPE_AUTHORIZE, clientIpResolver.resolve(request), props.getRateLimit().getAuthorizePerMinute());
     }
 
     public void checkCallback(HttpServletRequest request) {
-        check(SCOPE_CALLBACK, clientIp(request), props.getRateLimit().getCallbackPerMinute());
+        check(SCOPE_CALLBACK, clientIpResolver.resolve(request), props.getRateLimit().getCallbackPerMinute());
     }
 
     public void checkLocalLogin(HttpServletRequest request) {
-        check(SCOPE_LOCAL_LOGIN, clientIp(request), props.getRateLimit().getLocalLoginPerMinute());
+        check(SCOPE_LOCAL_LOGIN, clientIpResolver.resolve(request), props.getRateLimit().getLocalLoginPerMinute());
     }
 
     public void check(String scope, String key, int limit) {
@@ -63,14 +70,6 @@ public class RateLimitGuard {
                 throw new FederatedException(FederatedErrorCode.RATE_LIMITED);
             }
         }
-    }
-
-    public static String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
     }
 
     private static final class Window {

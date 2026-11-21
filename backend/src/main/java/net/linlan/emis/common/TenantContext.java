@@ -9,6 +9,7 @@ public final class TenantContext {
     private static final ThreadLocal<Long> CURRENT_TENANT = new ThreadLocal<>();
     private static final ThreadLocal<Integer> CURRENT_ROLE_LEVEL = new ThreadLocal<>();
     private static final ThreadLocal<Long> CURRENT_USER_ID = new ThreadLocal<>();
+    private static final ThreadLocal<String> CURRENT_SCOPE = new ThreadLocal<>();
 
     private TenantContext() {
     }
@@ -37,6 +38,14 @@ public final class TenantContext {
         return CURRENT_USER_ID.get();
     }
 
+    public static void setScope(String scope) {
+        CURRENT_SCOPE.set(scope);
+    }
+
+    public static String getScope() {
+        return CURRENT_SCOPE.get();
+    }
+
     public static boolean isDirector() {
         Integer level = CURRENT_ROLE_LEVEL.get();
         return level != null && level == 0;
@@ -56,5 +65,6 @@ public final class TenantContext {
         CURRENT_TENANT.remove();
         CURRENT_ROLE_LEVEL.remove();
         CURRENT_USER_ID.remove();
+        CURRENT_SCOPE.remove();
     }
 }

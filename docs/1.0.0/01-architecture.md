@@ -22,6 +22,8 @@
 linlan-emis 是一个**独立部署的多租户身份与访问管理中台（IAM/SSO）**，职责边界：
 
 - **认证（Authentication）**：本地账号（用户名/密码 BCrypt）、第三方联合登录（GitHub/Google/微信/飞书…）、OTP/短信、MFA。
+
+> **v1.1.0 R4 注记（2026-11-19）**：认证范围已收敛为**本地账号 + GitHub App + 微信扫码**两条联合登录；**不接入 Google/飞书/企微**（由 `dsh-java` 自行配置），也**不搬** `emis-module-authn`/`module-social`。本节保留 1.0.0 的历史设计语义，不作为当前实现依据。
 - **授权（Authorization）**：标准 **OAuth2 + OIDC** 授权服务器，签发 access/refresh/id_token（JWT，JWKS 可验）。
 - **租户（Tenant）**：`tenant_id` 多租户内核 + `TenantContext` + 行级隔离。
 - **基础角色（Role）**：`role_level`（0 主任 / 1 研究员 / 2 访客）作为跨产品统一语义。
@@ -82,7 +84,7 @@ linlan-emis 是一个**独立部署的多租户身份与访问管理中台（IAM
 ## 5. 演进分期
 
 - **P0（已完成）**：最小后端骨架——本地账号登录 + JJWT 签发 + `tenant_id`/`role_level` + `TenantContext` + `@RequiresRole`(fail-closed)。见当前 `backend/` 代码。
-- **P1**：第三方联合登录（搬 `emis-module-social`/`module-authn`）+ 短信/OTP 登录。
+- **P1**（v1.1.0 已实现，范围收敛）：GitHub App + 微信扫码两条联合登录，**不搬** `module-social`/`module-authn`；短信/OTP 仍为后续候选。
 - **P2**：引入 **spring-authorization-server 1.x** 标准化 OAuth2/OIDC 端点 + JWKS；dsh-java/DSH-Desktop/xiaolan 改造为客户端/资源服务器（见 03）。
 - **P3**：`tenant_id` 硬隔离（MyBatis 行级隔离插件）+ 权限语义统一（`role_level`/`@RequiresRole` 与下游对齐）。
 

@@ -5,7 +5,7 @@
 # 前置：
 #   - backend(:8080) 已启动。未启动时可加 --start，本脚本会用 scripts/start-local-jar.sh
 #     以 standalone(H2) 模式拉起本地后端（零外部依赖）。
-#   - test-client(:8081) 已启动（标准 OIDC 客户端，独立 maven 模块，需自行启动）。
+#   - backend/test-client(:8081) 已启动（标准 OIDC 客户端，独立 maven 模块，需自行启动）。
 #
 # 用法：
 #   ./verify-oidc.sh           假定 backend / test-client 已在运行，直接校验

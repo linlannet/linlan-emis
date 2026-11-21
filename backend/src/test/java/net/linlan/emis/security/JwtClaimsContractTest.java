@@ -6,6 +6,9 @@ import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import io.jsonwebtoken.Claims;
+import net.linlan.emis.audit.AuthAuditService;
+import net.linlan.emis.scope.ScopeProperties;
+import net.linlan.emis.scope.ScopeResolver;
 import net.linlan.emis.user.security.JwtUtil;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -43,7 +46,8 @@ class JwtClaimsContractTest {
                 new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities()));
         when(context.getClaims()).thenReturn(claims);
 
-        OAuth2TokenCustomizer<JwtEncodingContext> customizer = new SecurityConfig().jwtTokenCustomizer();
+        OAuth2TokenCustomizer<JwtEncodingContext> customizer = new SecurityConfig().jwtTokenCustomizer(
+                new ScopeResolver(new ScopeProperties()), mock(AuthAuditService.class));
         customizer.customize(context);
 
         KeyPair keyPair = generateRsaKey();

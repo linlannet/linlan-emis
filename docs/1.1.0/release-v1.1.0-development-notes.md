@@ -79,5 +79,6 @@ cd backend && mvn -q -Dtest=FederatedLoginIT test
 
 - 代码：回退本版本提交即可；新增 `federated` 包可整体删除。
 - DDL：`emis_federated_identity` / `emis_federated_audit` 为 `CREATE TABLE IF NOT EXISTS`，回退代码后可保留（不影响既有表）；删除前须确认无数据。
+- `oauth2_authorization` 的辅助索引 `ix_oauth2_authorization_rpid_pn` 不再写在 `schema.sql`（MySQL 不支持 `CREATE INDEX IF NOT EXISTS`，二次启动会 Duplicate key name），改由 `DataInitializer` 启动期查 `DatabaseMetaData` 幂等创建；若索引已存在则跳过。
 - 配置：将 `EMIS_FEDERATED_*_ENABLED` 置 `false` 即可灰度停用，不影响本地登录与 OIDC。
 - 行为回退：如需恢复 Header 透传，显式设置 `EMIS_TENANT_HEADER_TRUST_ENABLED=true`（不推荐）。

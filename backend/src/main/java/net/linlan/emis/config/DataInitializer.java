@@ -1,5 +1,7 @@
 package net.linlan.emis.config;
 
+import net.linlan.emis.security.OAuth2ClientSeedProperties;
+import net.linlan.emis.security.OAuth2ServiceClientProperties;
 import net.linlan.emis.user.entity.EmisUser;
 import net.linlan.emis.user.mapper.EmisUserMapper;
 import org.slf4j.Logger;
@@ -18,6 +20,10 @@ import org.springframework.security.oauth2.server.authorization.settings.ClientS
 import org.springframework.security.oauth2.server.authorization.settings.TokenSettings;
 import org.springframework.stereotype.Component;
 
+import java.sql.Connection;
+import java.sql.DatabaseMetaData;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
 
@@ -34,13 +40,19 @@ public class DataInitializer implements CommandLineRunner {
     private final JdbcTemplate jdbcTemplate;
     private final BCryptPasswordEncoder encoder;
     private final RegisteredClientRepository registeredClientRepository;
+    private final OAuth2ClientSeedProperties seedProperties;
+    private final OAuth2ServiceClientProperties serviceClientProperties;
 
     public DataInitializer(EmisUserMapper userMapper, JdbcTemplate jdbcTemplate, BCryptPasswordEncoder encoder,
-                           RegisteredClientRepository registeredClientRepository) {
+                           RegisteredClientRepository registeredClientRepository,
+                           OAuth2ClientSeedProperties seedProperties,
+                           OAuth2ServiceClientProperties serviceClientProperties) {
         this.userMapper = userMapper;
         this.jdbcTemplate = jdbcTemplate;
         this.encoder = encoder;
         this.registeredClientRepository = registeredClientRepository;
+        this.seedProperties = seedProperties;
+        this.serviceClientProperties = serviceClientProperties;
     }
 
     @Override
@@ -75,6 +87,134 @@ public class DataInitializer implements CommandLineRunner {
         }
 
         seedTestClient();
+        seedIntrospectorClient();
+        seedServiceClient();
+        ensureOauth2AuthorizationIndex();
+        ensureAuthAuditIndexes();
+    }
+
+    /**
+     * 幂等创建 oauth2_authorization 辅助索引。
+     * MySQL 不支持 CREATE INDEX IF NOT EXISTS；不同驱动对 catalog/schema 大小写处理也不同，
+     * 因此先查元数据（多组合兜底），再执行建索引；任何异常都不阻断启动。
+     */
+    private void ensureOauth2AuthorizationIndex() {
+        String indexName = "ix_oauth2_authorization_rpid_pn";
+        String table = "oauth2_authorization";
+        try {
+            if (indexExists(indexName, table)) {
+                return;
+            }
+            jdbcTemplate.execute("CREATE INDEX " + indexName + " ON " + table
+                    + " (registered_client_id, principal_name)");
+            log.info("已创建 oauth2_authorization 辅助索引 {}", indexName);
+        } catch (Exception ex) {
+            log.debug("oauth2_authorization 辅助索引检查/创建跳过: {}", ex.getClass().getSimpleName());
+        }
+    }
+
+    private void ensureAuthAuditIndexes() {
+        ensureIndex("ix_auth_audit_time", "emis_auth_audit",
+                "CREATE INDEX ix_auth_audit_time ON emis_auth_audit (event_time)");
+        ensureIndex("ix_auth_audit_tenant_time", "emis_auth_audit",
+                "CREATE INDEX ix_auth_audit_tenant_time ON emis_auth_audit (tenant_id, event_time)");
+    }
+
+    private void ensureIndex(String indexName, String table, String ddl) {
+        try {
+            if (indexExists(indexName, table)) {
+                return;
+            }
+            jdbcTemplate.execute(ddl);
+            log.info("已创建 {} 索引 {}", table, indexName);
+        } catch (Exception ex) {
+            log.debug("{} 索引检查/创建跳过: {}", table, ex.getClass().getSimpleName());
+        }
+    }
+
+    private boolean indexExists(String indexName, String table) throws SQLException {
+        try (Connection connection = jdbcTemplate.getDataSource().getConnection()) {
+            DatabaseMetaData meta = connection.getMetaData();
+            String catalog = connection.getCatalog();
+            String schema = connection.getSchema();
+            String[][] scopes = {{catalog, schema}, {catalog, null}, {null, schema}, {null, null}};
+            String[] tables = {table, table.toUpperCase(), table.toLowerCase()};
+            for (String[] scope : scopes) {
+                for (String name : tables) {
+                    try (ResultSet rs = meta.getIndexInfo(scope[0], scope[1], name, false, false)) {
+                        while (rs.next()) {
+                            if (indexName.equalsIgnoreCase(rs.getString("INDEX_NAME"))) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 下游内省/撤销客户端：仅 client_credentials，无用户侧业务权限；默认关闭。
+     */
+    private void seedIntrospectorClient() {
+        if (!seedProperties.isEnabled()) {
+            return;
+        }
+        String clientId = seedProperties.getClientId();
+        String secret = seedProperties.getClientSecret();
+        if (clientId == null || clientId.isBlank() || secret == null || secret.isBlank()) {
+            log.warn("introspector 客户端已启用但 client-id/client-secret 不完整，已跳过注册");
+            return;
+        }
+        if (registeredClientRepository.findByClientId(clientId) != null) {
+            return;
+        }
+        RegisteredClient client = RegisteredClient.withId(clientId)
+                .clientId(clientId)
+                .clientSecret(encoder.encode(secret))
+                .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+                .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
+                .scope("token:introspect")
+                .clientSettings(ClientSettings.builder().requireAuthorizationConsent(false).build())
+                .tokenSettings(TokenSettings.builder().accessTokenTimeToLive(Duration.ofMinutes(5)).build())
+                .build();
+        registeredClientRepository.save(client);
+        log.info("已注册 introspector 客户端 {}", clientId);
+    }
+
+    /**
+     * 服务客户端（机器身份最小形态）：SAS 原生 client_credentials，租户绑定在 client_settings。
+     */
+    private void seedServiceClient() {
+        if (!serviceClientProperties.isEnabled()) {
+            return;
+        }
+        String clientId = serviceClientProperties.getClientId();
+        String secret = serviceClientProperties.getClientSecret();
+        if (secret == null || secret.isBlank()) {
+            log.warn("服务客户端已启用但 client-secret 未注入，已跳过注册");
+            return;
+        }
+        if (registeredClientRepository.findByClientId(clientId) != null) {
+            return;
+        }
+        ClientSettings.Builder settings = ClientSettings.builder()
+                .requireAuthorizationConsent(false)
+                .setting("emis.tenant_id", String.valueOf(serviceClientProperties.getTenantId()));
+        RegisteredClient client = RegisteredClient.withId(clientId)
+                .clientId(clientId)
+                .clientSecret(encoder.encode(secret))
+                .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+                .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
+                .scopes(scopes -> scopes.addAll(serviceClientProperties.parsedScopes()))
+                .clientSettings(settings.build())
+                .tokenSettings(TokenSettings.builder()
+                        .accessTokenTimeToLive(serviceClientProperties.getTokenTtl())
+                        .build())
+                .build();
+        registeredClientRepository.save(client);
+        log.info("已注册服务客户端 {}", clientId);
     }
 
     /** 体验租户幂等播种：联合登录自助开户的默认落点，不复用默认租户 1 */

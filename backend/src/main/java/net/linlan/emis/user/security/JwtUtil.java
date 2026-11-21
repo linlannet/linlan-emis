@@ -22,22 +22,34 @@ public class JwtUtil {
     public JwtUtil(
             @Value("${emis.jwt.secret}") String secret,
             @Value("${emis.jwt.expiration-ms:86400000}") long expirationMs) {
-        this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        byte[] secretBytes = secret == null ? new byte[0] : secret.getBytes(StandardCharsets.UTF_8);
+        if (secretBytes.length < 32) {
+            throw new IllegalStateException("emis.jwt.secret 长度不足：至少需要 32 字节（请通过 EMIS_JWT_SECRET 注入）");
+        }
+        this.key = Keys.hmacShaKeyFor(secretBytes);
         this.expirationMs = expirationMs;
     }
 
     public String generateToken(Long userId, String userName, Integer roleLevel, Long tenantId) {
+        return generateToken(userId, userName, roleLevel, tenantId, null);
+    }
+
+    public String generateToken(Long userId, String userName, Integer roleLevel, Long tenantId,
+                                java.util.Set<String> scopes) {
         Date now = new Date();
         Date expiry = new Date(now.getTime() + expirationMs);
-        return Jwts.builder()
+        var builder = Jwts.builder()
                 .subject(String.valueOf(userId))
                 .claim("user_name", userName)
                 .claim("preferred_username", userName)
                 .claim("role_level", roleLevel)
                 .claim("tenant_id", tenantId)
                 .issuedAt(now)
-                .expiration(expiry)
-                .signWith(key, Jwts.SIG.HS256)
+                .expiration(expiry);
+        if (scopes != null && !scopes.isEmpty()) {
+            builder.claim("scope", String.join(" ", scopes));
+        }
+        return builder.signWith(key, Jwts.SIG.HS256)
                 .compact();
     }
 

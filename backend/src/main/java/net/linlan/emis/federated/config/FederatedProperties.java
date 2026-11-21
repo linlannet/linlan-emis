@@ -149,10 +149,13 @@ public class FederatedProperties {
     }
 
     public static class RateLimit {
+        private int registerPerMinute = 5;
         private int authorizePerMinute = 20;
         private int callbackPerMinute = 30;
         private int localLoginPerMinute = 10;
 
+        public int getRegisterPerMinute() { return registerPerMinute; }
+        public void setRegisterPerMinute(int registerPerMinute) { this.registerPerMinute = registerPerMinute; }
         public int getAuthorizePerMinute() { return authorizePerMinute; }
         public void setAuthorizePerMinute(int authorizePerMinute) { this.authorizePerMinute = authorizePerMinute; }
         public int getCallbackPerMinute() { return callbackPerMinute; }

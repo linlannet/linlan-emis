@@ -1,10 +1,10 @@
 package net.linlan.emis.security;
 
-import com.nimbusds.jose.jwk.JWKSet;
-import com.nimbusds.jose.jwk.RSAKey;
-import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
+import net.linlan.emis.audit.AuthAuditService;
+import net.linlan.emis.audit.LocalAuditEventType;
+import net.linlan.emis.scope.ScopeResolver;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -15,6 +15,8 @@ import org.springframework.security.config.annotation.web.configurers.HeadersCon
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientAuthenticationToken;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.client.JdbcRegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.config.annotation.web.configurers.OAuth2AuthorizationServerConfigurer;
@@ -28,12 +30,8 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import javax.sql.DataSource;
-import java.security.KeyPair;
-import java.security.KeyPairGenerator;
-import java.security.interfaces.RSAPrivateKey;
-import java.security.interfaces.RSAPublicKey;
 import java.util.List;
-import java.util.UUID;
+import java.util.Set;
 
 /**
  * 授权服务器安全配置（spring-authorization-server 1.x，单一安全链）。
@@ -81,6 +79,31 @@ public class SecurityConfig {
         return http.build();
     }
 
+    private static RegisteredClient clientOf(Authentication authentication) {
+        if (authentication instanceof OAuth2ClientAuthenticationToken clientAuthentication) {
+            return clientAuthentication.getRegisteredClient();
+        }
+        if (authentication.getPrincipal() instanceof RegisteredClient client) {
+            return client;
+        }
+        return null;
+    }
+
+    private static Long tenantIdOf(RegisteredClient client) {
+        Object value = client.getClientSettings().getSetting("emis.tenant_id");
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        try {
+            return Long.parseLong(value.toString());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
     /** /api/** 的 CORS 配置：允许任意来源携带 JSON 调用（本地/内网联调用） */
     private CorsConfigurationSource apiCorsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
@@ -101,15 +124,10 @@ public class SecurityConfig {
         return new JdbcRegisteredClientRepository(new JdbcTemplate(dataSource));
     }
 
-    /** RSA 密钥（演示用，每次启动随机生成；生产必须持久化到密钥库） */
+    /** RS256 密钥：file 模式从受限 PEM 加载并保持 kid 稳定；auto 仅 standalone 临时生成。 */
     @Bean
-    public JWKSource<SecurityContext> jwkSource() {
-        KeyPair keyPair = generateRsaKey();
-        RSAKey rsaKey = new RSAKey.Builder((RSAPublicKey) keyPair.getPublic())
-                .privateKey((RSAPrivateKey) keyPair.getPrivate())
-                .keyID(UUID.randomUUID().toString())
-                .build();
-        return new ImmutableJWKSet<>(new JWKSet(rsaKey));
+    public JWKSource<SecurityContext> jwkSource(JwkSourceFactory jwkSourceFactory) {
+        return jwkSourceFactory.create();
     }
 
     @Bean
@@ -125,27 +143,51 @@ public class SecurityConfig {
      * 避免 client_credentials 等场景被静默跳过。
      */
     @Bean
-    public OAuth2TokenCustomizer<JwtEncodingContext> jwtTokenCustomizer() {
+    public OAuth2TokenCustomizer<JwtEncodingContext> jwtTokenCustomizer(ScopeResolver scopeResolver,
+                                                                       AuthAuditService auditService) {
         return context -> {
             Authentication authentication = context.getPrincipal();
-            if (authentication != null && authentication.getPrincipal() instanceof EmisUserDetails user) {
+            if (authentication == null) {
+                return;
+            }
+            if (authentication.getPrincipal() instanceof EmisUserDetails user) {
+                Set<String> requested = context.getAuthorizedScopes();
+                Set<String> roleScopes = scopeResolver.resolve(user.getRoleLevel());
+                Set<String> granted = requested == null || requested.isEmpty()
+                        ? roleScopes
+                        : scopeResolver.intersect(roleScopes, requested);
+                if (requested != null && !requested.isEmpty()) {
+                    Set<String> denied = new java.util.LinkedHashSet<>(requested);
+                    denied.removeAll(granted);
+                    if (!denied.isEmpty()) {
+                        auditService.record(LocalAuditEventType.SCOPE_DOWNGRADED, "rejected", null,
+                                user.getUserId(), user.getTenantId(), user.getUsername(),
+                                "denied=" + String.join(",", denied));
+                    }
+                }
                 context.getClaims()
                         .subject(String.valueOf(user.getUserId()))
                         .claim("tenant_id", user.getTenantId())
                         .claim("role_level", user.getRoleLevel())
                         .claim("user_name", user.getUsername())
-                        .claim("preferred_username", user.getUsername());
+                        .claim("preferred_username", user.getUsername())
+                        .claim("scope", scopeResolver.join(granted));
+                return;
+            }
+            RegisteredClient client = clientOf(authentication);
+            if (client != null) {
+                Set<String> scopes = context.getAuthorizedScopes();
+                if (scopes == null || scopes.isEmpty()) {
+                    scopes = client.getScopes();
+                }
+                context.getClaims()
+                        .subject(client.getClientId())
+                        .claim("client_id", client.getClientId())
+                        .claim("tenant_id", tenantIdOf(client))
+                        .claim("scope", scopeResolver.join(scopes))
+                        .claim("grant_type", "client_credentials")
+                        .claim("principal_type", "client");
             }
         };
-    }
-
-    private static KeyPair generateRsaKey() {
-        try {
-            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
-            generator.initialize(2048);
-            return generator.generateKeyPair();
-        } catch (Exception ex) {
-            throw new IllegalStateException("无法生成 RSA 密钥", ex);
-        }
     }
 }

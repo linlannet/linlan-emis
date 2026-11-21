@@ -31,12 +31,42 @@ mybatis:
 # JWT 配置（前缀由 dsh.ontology.* 统一改为 emis.* ）
 emis:
   jwt:
-    secret: "linlan-emis-change-me-in-production-0123456789abcdef"
+    # 仅本地 standalone 使用的开发密钥（>=32 字节）；生产必须改用 EMIS_JWT_SECRET
+    secret: ${EMIS_JWT_SECRET:linlan-emis-standalone-dev-secret-0123456789abcdef}
     expiration-ms: 86400000
     header: Authorization
     prefix: "Bearer "
     # 桌面端无登录界面时默认以主任放行：仅本地/内网演示用，生产务必 false
     default-director-enabled: false
+  scope:
+    enabled: ${EMIS_SCOPE_ENABLED:true}
+    dictionary-version: ${EMIS_SCOPE_DICTIONARY_VERSION:v1}
+    audit-downgrade-enabled: ${EMIS_SCOPE_AUDIT_DOWNGRADE_ENABLED:true}
+    role-mapping:
+      level-0: ${EMIS_SCOPE_ROLE_MAPPING_LEVEL_0:openid profile tenant binding:read binding:write user:read audit:read token:introspect token:revoke}
+      level-1: ${EMIS_SCOPE_ROLE_MAPPING_LEVEL_1:openid profile tenant binding:read binding:write user:read}
+      level-2: ${EMIS_SCOPE_ROLE_MAPPING_LEVEL_2:openid profile tenant binding:read binding:write}
+  oauth2:
+    jwk:
+      # standalone 允许临时密钥（不落盘）；生产使用 file + PKCS#8 PEM
+      mode: ${EMIS_OAUTH2_JWK_MODE:auto}
+      private-key-path: ${EMIS_OAUTH2_JWK_PRIVATE_KEY_PATH:}
+      kid: ${EMIS_OAUTH2_JWK_KID:}
+      key-size: ${EMIS_OAUTH2_JWK_KEY_SIZE:2048}
+    seed:
+      introspector:
+        # 供下游调用 /oauth2/introspect、/oauth2/revoke；默认关闭
+        enabled: ${EMIS_OAUTH2_SEED_INTROSPECTOR_ENABLED:false}
+        client-id: ${EMIS_OAUTH2_SEED_INTROSPECTOR_CLIENT_ID:emis-introspector}
+        client-secret: ${EMIS_OAUTH2_SEED_INTROSPECTOR_CLIENT_SECRET:}
+    service-client:
+      # 机器身份：client_credentials，默认关闭；tenant-id 启用时必填
+      enabled: ${EMIS_OAUTH2_SERVICE_CLIENT_ENABLED:false}
+      client-id: ${EMIS_OAUTH2_SERVICE_CLIENT_ID:emis-service}
+      client-secret: ${EMIS_OAUTH2_SERVICE_CLIENT_SECRET:}
+      tenant-id: ${EMIS_OAUTH2_SERVICE_CLIENT_TENANT_ID:0}
+      scopes: ${EMIS_OAUTH2_SERVICE_CLIENT_SCOPES:tenant}
+      token-ttl: ${EMIS_OAUTH2_SERVICE_CLIENT_TOKEN_TTL:5m}
   tenant:
     # 仅可信服务间链路可开启；默认关闭，避免伪造 X-* 头覆盖 JWT 身份
     header-trust-enabled: ${EMIS_TENANT_HEADER_TRUST_ENABLED:false}
@@ -65,9 +95,12 @@ emis:
       connect-timeout: ${EMIS_FEDERATED_HTTP_CONNECT_TIMEOUT:3s}
       read-timeout: ${EMIS_FEDERATED_HTTP_READ_TIMEOUT:5s}
     rate-limit:
+      register-per-minute: ${EMIS_FEDERATED_RATE_LIMIT_REGISTER_PER_MINUTE:5}
       authorize-per-minute: ${EMIS_FEDERATED_RATE_LIMIT_AUTHORIZE_PER_MINUTE:20}
       callback-per-minute: ${EMIS_FEDERATED_RATE_LIMIT_CALLBACK_PER_MINUTE:30}
       local-login-per-minute: ${EMIS_FEDERATED_RATE_LIMIT_LOCAL_LOGIN_PER_MINUTE:10}
     redirect-whitelist: ${EMIS_FEDERATED_REDIRECT_WHITELIST:}
     audit:
       enabled: ${EMIS_FEDERATED_AUDIT_ENABLED:true}
+  rate-limit:
+    trust-forwarded-for: ${EMIS_RATE_LIMIT_TRUST_FORWARDED_FOR:false}

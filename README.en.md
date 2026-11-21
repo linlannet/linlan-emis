@@ -143,10 +143,11 @@ BuddyOne is an independent Spring Boot service. Downstream products authenticate
 ## 5. Modules
 
 - `backend/` — `emis-backend` (Spring Boot app, v1.1.0)
-- `test-client/` — `linlan-emis-test-client` (demo OIDC auth-code client, v1.0.0)
+- `backend/test-client/` — `linlan-emis-test-client` (demo OIDC auth-code client, v1.0.0; Java projects live under backend/)
 - `py-api/` — Python API (placeholder)
 - `frontend/` — Web console (placeholder)
 - `scripts/` — `package.sh`, `start-local-jar.sh`, `start-mysql-jar.sh`, `verify-oidc.sh`
+- `docs/1.1.1/` — v1.1.1 design set (safety patches + scope + service client, planned)
 - `docs/1.1.0/` — v1.1.0 design set: `spec.md`, `design.md`, `tasks.md`, `release-v1.1.0-development-notes.md`
 - `docs/1.0.0/` — design set: `spec.md` (requirements), `design.md` (technical), `tasks.md` (tasks), `release-v1.0.0-development-notes.md` (release notes); existing design: `01-architecture.md`, `02-user-tenant-model.md`, `03-oauth2-authorization-server.md`, `04-permission-model.md`
 

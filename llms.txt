@@ -39,14 +39,17 @@ Federation config (environment only, never in YAML/DB):
 Business error codes: 50300 not configured / 40110 cancelled / 40111 invalid state / 40112 invalid code / 40113 missing subject / 40114 rejected credentials / 40115 missing unionid / 40310 not bound / 40311 disabled / 40312 bind conflict / 40313 last login method / 40314 experience tenant unavailable / 40910 email conflict / 42900 rate limited / 50200 provider error
 
 Modules:
-- backend/        emis-backend (Spring Boot app, artifactId emis-backend, v1.1.0)
-- test-client/    linlan-emis-test-client (demo OIDC authorization-code client, v1.0.0)
+- backend/        emis-backend (Java Spring Boot IAM core, v1.1.0)
+- server/         DeepSeek Harness plugin (TypeScript, paused); pnpm workspace root with src/, packages/contracts, packages/api-core, tests/
+- backend/test-client/  linlan-emis-test-client (demo OIDC authorization-code client, v1.0.0)
 - py-api/         Python API (placeholder)
 - frontend/       Web console (placeholder)
 - scripts/        bash helpers: package.sh, start-local-jar.sh, start-mysql-jar.sh, verify-oidc.sh
+- docs/1.1.1/     v1.1.1 design set (spec.md, design.md, tasks.md, release-v1.1.1-development-notes.md) — safety patches + scope + service client (planned)
 - docs/1.1.0/     v1.1.0 design set (spec.md, design.md, tasks.md, release-v1.1.0-development-notes.md)
 - docs/1.0.0/     v1.0.0 design set + 01-architecture.md ... 04-permission-model.md
 
+TS (paused):      cd server && pnpm install && pnpm build && pnpm -r build && pnpm -r test
 Build (backend):  cd backend && mvn -q -DskipTests clean package
 Test (backend):   cd backend && mvn -q test && mvn -q -Dtest=FederatedLoginIT test
 Run (local/H2):   ./scripts/start-local-jar.sh --build
@@ -57,6 +60,7 @@ Run (local/H2):   ./scripts/start-local-jar.sh --build
 
 Docs:
 - README.md / README.en.md
+- docs/1.1.1/spec.md, design.md, tasks.md, release-v1.1.1-development-notes.md
 - docs/1.1.0/spec.md, design.md, tasks.md, release-v1.1.0-development-notes.md
 - AGENTS.md
 - CHANGELOG.md

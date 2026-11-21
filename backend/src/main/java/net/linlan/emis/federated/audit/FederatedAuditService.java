@@ -3,6 +3,7 @@ package net.linlan.emis.federated.audit;
 import net.linlan.emis.federated.config.FederatedProperties;
 import net.linlan.emis.federated.error.FederatedErrorCode;
 import net.linlan.emis.federated.repository.FederatedAuditMapper;
+import net.linlan.emis.federated.security.ClientIpResolver;
 import net.linlan.emis.federated.security.SensitiveMasker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,17 +24,20 @@ public class FederatedAuditService {
 
     private final FederatedAuditMapper auditMapper;
     private final FederatedProperties props;
+    private final ClientIpResolver clientIpResolver;
 
-    public FederatedAuditService(FederatedAuditMapper auditMapper, FederatedProperties props) {
+    public FederatedAuditService(FederatedAuditMapper auditMapper, FederatedProperties props,
+                                 ClientIpResolver clientIpResolver) {
         this.auditMapper = auditMapper;
         this.props = props;
+        this.clientIpResolver = clientIpResolver;
     }
 
     public void record(FederatedAuditEventType type, String provider, String result,
                        Integer errorCode, Long userId, Long tenantId, String subject, String extra) {
         String requestId = MDC.get("request_id");
         HttpServletRequest request = currentRequest();
-        String clientIp = request == null ? null : clientIp(request);
+        String clientIp = request == null ? null : clientIpResolver.resolve(request);
         String userAgent = truncate(request == null ? null : request.getHeader("User-Agent"), 255);
         String subjectMask = SensitiveMasker.maskSubject(subject);
         FederatedAuditEvent event = new FederatedAuditEvent(provider, type, result,
@@ -63,14 +67,6 @@ public class FederatedAuditService {
             return attributes.getRequest();
         }
         return null;
-    }
-
-    private static String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
     }
 
     private static String truncate(String value, int max) {
