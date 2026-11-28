@@ -81,7 +81,7 @@
 
 ### 6.1 OIDC 客户端参考
 - [x] `test-client`：标准 OIDC 授权码登录 BuddyOne，展示 id_token 的 `tenant_id`/`role_level`；验收：登录成功并解析 claims —— `test-client/`
-- [ ] DSH-Desktop：加 `spring-security-oauth2-client` + `oauth2Login()`（authorization_code）；验收：桌面端经 BuddyOne 登录 —— `dsh-java-desktop`
+- [ ] DSH-Desktop：加 `spring-security-oauth2-client` + `oauth2Login()`（authorization_code）；验收：桌面端经 BuddyOne 登录 —— `dsh-desktop`
 - [ ] dsh-java：加 `oauth2ResourceServer().jwt()`（JWKS）替换/并存 `ApiKeyAuthInterceptor`；验收：资源服务器校验通过 —— `dsh-java`
 - [ ] linlan-xiaolan：同 DSH-Desktop 接入 —— `linlan-xiaolan`
 
