@@ -2,23 +2,26 @@
 
 > A standalone multi-tenant identity & access management (IAM/SSO) platform built on Spring Boot 3.5.16 + Java 17.
 > Provides local-account auth, GitHub App / WeChat QR federation, a standard OAuth2/OIDC authorization server, tenant context, and role-based access.
+> Java backend v1.1.1 is the IAM authority; FastAPI v1.1.2 is a contract-equivalent Python mirror that coexists with it (no OIDC Provider in FastAPI).
 
 Key capabilities:
 - Authentication: local accounts (BCrypt); GitHub App + WeChat website QR federation (v1.1.0, opt-in); OTP/MFA (planned)
 - Federation identity keys: GitHub numeric user id; WeChat unionid (missing unionid -> 40115, never openid)
 - Self-provisioning: experience tenant tenant_id=2 + experience role role_level=2; no admin approval; email/phone conflict -> 40910
-- Authorization: standard OAuth2 + OIDC authorization server, issues access/refresh/id_token (RS256 JWT, JWKS-verifiable)
-- Platform API token: existing HS256 JWT, identical claims to local login (sub / user_name / preferred_username / role_level / tenant_id)
+- Authorization: standard OAuth2 + OIDC authorization server (Java SAS only), issues access/refresh/id_token (RS256 JWT, JWKS-verifiable)
+- Platform API token: existing HS256 JWT, identical claims to local login (sub / user_name / preferred_username / role_level / tenant_id / scope / iat / exp)
 - Multi-tenancy: tenant_id kernel + TenantContext + row-level isolation
 - Basic roles: role_level (0 主任 / 1 研究员 / 2 访客) as cross-product semantics
 - Fail-closed: @RequiresRole + RoleInterceptor; untrusted X-Role-Level / X-User-Id / X-Tenant-Id headers are ignored by default
+- v1.1.2 FastAPI mirror: 11 contract-equivalent endpoints (4 account + 7 federation) on Python 3.12 + FastAPI + SQLAlchemy 2.x + PyJWT, deployed to cPanel via a2wsgi (app_uri=/auth); same emisdb_2.0 schema; single-instance only
+- wayto.ai integration: same MySQL instance, separate DB; local HS256 verification with shared EMIS_JWT_SECRET (sub = user_id); role_level 0/1/2 -> admin/provider/end-user
 
-Tech stack: Java 17, Spring Boot 3.5.16, MyBatis 3.0.5, jjwt 0.12.6, Spring Security, spring-authorization-server 1.x, H2/MySQL
-Version: 1.1.0
+Tech stack: Java 17, Spring Boot 3.5.16, MyBatis 3.0.5, jjwt 0.12.6, Spring Security, spring-authorization-server 1.x, MySQL (prod) / H2 (local); FastAPI mirror: Python 3.12, SQLAlchemy 2.x, PyMySQL, PyJWT, a2wsgi (pure-Python deps only)
+Version: 1.1.2 (Java backend v1.1.1 + FastAPI v1.1.2)
 Repository: https://github.com/linlannet/linlan-emis
-Related repositories: dsh-java (OAuth2 resource server / may configure its own other IdPs), dsh-desktop (OIDC client), emis-java-backend (reference impl, ideas only), dsh-java-ontology (tenant/role blueprint)
+Related repositories: dsh-java (OAuth2 resource server / may configure its own other IdPs), dsh-desktop (OIDC client), wayto.ai (business app; verifies EMIS JWT locally), emis-java-backend (reference impl, ideas only), dsh-java-ontology (tenant/role blueprint)
 
-Federation endpoints:
+Federation endpoints (Java and FastAPI are identical):
 - GET /api/auth/federated/{provider}/authorize   (github | wechat; response_mode=redirect|json)
 - GET /api/auth/federated/{provider}/bind/authorize
 - GET /api/auth/federated/{provider}/callback
@@ -27,31 +30,40 @@ Federation endpoints:
 - GET /api/auth/federated/providers             (roleLevel=0; booleans only)
 - GET /api/auth/federated/wechat/in-app-browser-guide
 
+Account endpoints: POST /api/auth/login, POST /api/auth/register (tenantId ignored, defaults to 2), GET /api/auth/me, DELETE /api/auth/user/{id} (roleLevel=0)
+
 Federation config (environment only, never in YAML/DB):
+- EMIS_DB_URL / EMIS_DB_USERNAME / EMIS_DB_PASSWORD (emisdb_2.0; missing -> startup failure)
+- EMIS_JWT_SECRET (>=32 bytes; shared with wayto.ai; rotation invalidates all HS256 tokens)
 - EMIS_FEDERATED_GITHUB_ENABLED / _CLIENT_ID / _CLIENT_SECRET / _REDIRECT_URI / _APP_ID / _PRIVATE_KEY_PATH
-- EMIS_FEDERATED_WECHAT_ENABLED / _APP_ID / _APP_SECRET / _REDIRECT_URI
+- EMIS_FEDERATED_WECHAT_ENABLED / _APP_ID / _APP_SECRET / _REDIRECT_URI / _REQUIRE_UNIONID
 - EMIS_FEDERATED_PROVISIONING_ENABLED / _DEFAULT_TENANT_ID (2) / _DEFAULT_ROLE_LEVEL (2)
 - EMIS_FEDERATED_STATE_TTL (10m) / _MAX_ENTRIES
-- EMIS_FEDERATED_RATE_LIMIT_AUTHORIZE_PER_MINUTE (20) / _CALLBACK_PER_MINUTE (30) / _LOCAL_LOGIN_PER_MINUTE (10)
+- EMIS_FEDERATED_RATE_LIMIT_REGISTER_PER_MINUTE (5) / _AUTHORIZE_PER_MINUTE (20) / _CALLBACK_PER_MINUTE (30) / _LOCAL_LOGIN_PER_MINUTE (10)
 - EMIS_FEDERATED_REDIRECT_WHITELIST (comma-separated, exact match)
 - EMIS_TENANT_HEADER_TRUST_ENABLED (false by default)
+- FastAPI-only runtime: EMIS_SCOPE_ENABLED, EMIS_SCOPE_ROLE_MAPPING_LEVEL_0/1/2, EMIS_DOCS_ENABLED (disable in prod), EMIS_CORS_ORIGINS, EMIS_SKIP_DB_CHECK=false
 
-Business error codes: 50300 not configured / 40110 cancelled / 40111 invalid state / 40112 invalid code / 40113 missing subject / 40114 rejected credentials / 40115 missing unionid / 40310 not bound / 40311 disabled / 40312 bind conflict / 40313 last login method / 40314 experience tenant unavailable / 40910 email conflict / 42900 rate limited / 50200 provider error
+Business error codes: 50300 not configured / 40110 cancelled / 40111 invalid state / 40112 invalid code / 40113 missing subject / 40114 rejected credentials / 40115 missing unionid / 40310 not bound / 40311 disabled / 40312 bind conflict / 40313 last login method / 40314 experience tenant unavailable / 40320 scope insufficient / 40910 email conflict / 42900 rate limited / 50200 provider error; common Result codes 200/401/403/404/500
 
 Modules:
-- backend/        emis-backend (Java Spring Boot IAM core, v1.1.0)
+- backend/        emis-backend (Java Spring Boot IAM core, v1.1.1)
+- fastapi/        v1.1.2 contract-equivalent FastAPI mirror; app/ (config, database, models, schemas, errors, security, context, ratelimit, state, redirect_whitelist, routes, services, providers), wsgi.py, requirements.txt, .env.example
 - server/         DeepSeek Harness plugin (TypeScript, paused); pnpm workspace root with src/, packages/contracts, packages/api-core, tests/
 - backend/test-client/  linlan-emis-test-client (demo OIDC authorization-code client, v1.0.0)
-- py-api/         Python API (placeholder)
+- py-api/         Python API (placeholder; FastAPI mirror now lives in fastapi/)
 - frontend/       Web console (placeholder)
 - scripts/        bash helpers: package.sh, start-local-jar.sh, start-mysql-jar.sh, verify-oidc.sh
-- docs/1.1.1/     v1.1.1 design set (spec.md, design.md, tasks.md, release-v1.1.1-development-notes.md) — safety patches + scope + service client (planned)
+- docs/1.1.2/     v1.1.2 design set (spec.md, design.md, tasks.md, release-notes.md) — FastAPI mirror
+- docs/1.1.1/     v1.1.1 design set (safety patches + scope + service client)
 - docs/1.1.0/     v1.1.0 design set (spec.md, design.md, tasks.md, release-v1.1.0-development-notes.md)
 - docs/1.0.0/     v1.0.0 design set + 01-architecture.md ... 04-permission-model.md
 
 TS (paused):      cd server && pnpm install && pnpm build && pnpm -r build && pnpm -r test
 Build (backend):  cd backend && mvn -q -DskipTests clean package
 Test (backend):   cd backend && mvn -q test && mvn -q -Dtest=FederatedLoginIT test
+FastAPI (v1.1.2): cd fastapi && pip install -r requirements.txt && uvicorn app.main:app --reload
+FastAPI cPanel:   wsgi.py:application via a2wsgi, app_uri=/auth; contract tests: cd fastapi && pytest tests/
 Run (local/H2):   ./scripts/start-local-jar.sh --build
   URL: http://localhost:8080
   Login: POST /api/auth/login { userName, password }
@@ -60,6 +72,7 @@ Run (local/H2):   ./scripts/start-local-jar.sh --build
 
 Docs:
 - README.md / README.en.md
+- docs/1.1.2/spec.md, design.md, tasks.md, release-notes.md
 - docs/1.1.1/spec.md, design.md, tasks.md, release-v1.1.1-development-notes.md
 - docs/1.1.0/spec.md, design.md, tasks.md, release-v1.1.0-development-notes.md
 - AGENTS.md

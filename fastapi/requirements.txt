@@ -1,0 +1,11 @@
+# 纯 Python 依赖（cPanel 无编译环境），与 design.md 6.3 对齐
+fastapi>=0.110,<1
+uvicorn>=0.27,<1
+a2wsgi>=1.10,<2
+SQLAlchemy>=2.0,<3
+PyMySQL>=1.1,<2
+pydantic>=2,<3
+PyJWT>=2.8,<3
+bcrypt>=4.0,<5
+httpx>=0.27,<1
+python-dotenv>=1.0,<2

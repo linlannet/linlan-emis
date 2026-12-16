@@ -1,6 +1,19 @@
 # 版本
 
 > 各版本详情见 `docs/1.0.0/` 架构文档；以下按模块记录功能更新。
+
+## 版本号：1.1.2
+- 更新日期：2026-12-16
+- 状态：FastAPI 契约等价实现（FB0–FB3 代码完成并通过语法/静态校验；FB4 cPanel 部署与 wayto.ai 对接待做；golden JSON 采集与 Java `mvn` 回归未执行）
+
+- **定位**：v1.1.2 是与 Java v1.1.1 **并存**的 Python FastAPI 实现，不替换 Java 版；共用 `emisdb_2.0` 表结构（`schema.sql` 5 张表），部署于 cPanel（Python 3.12 + `a2wsgi`，`app_uri=/auth`），作为 wayto.ai 的统一身份提供者。不做 OIDC Provider 端点（Java SAS 仍是唯一 OIDC 签发方）。
+- **契约复刻**：11 个端点（账号认证 4 + 联合登录 7）与 Java v1.1.1 逐字段一致；`Result<T>` / camelCase / 16 个联合登录错误码（含 `40320 SCOPE_INSUFFICIENT`）+ 5 个通用码；TS contracts（`server/packages/contracts`）为 golden source，不改；`Result.to_response()` 只省略顶层 `data=None`，保留 `data` 内部可空字段。
+- **认证与安全**：HS256 共享 `EMIS_JWT_SECRET`（≥32B，8 项 claim，24h），wayto.ai 本地验签（`sub`=user_id）；请求级 ContextVar 身份；state 一次性 + `EMIS_FED_STATE` SHA-256 摘要 Cookie + PKCE S256 + 重定向白名单；限流 register 5 / authorize 20 / callback 30 / local-login 10 每分钟；subject 掩码；本地/联合审计分表写入。
+- **数据**：SQLAlchemy 2.x + PyMySQL 只读复用 `schema.sql`，不建新表、不改列；BCrypt 与 Java 互通；wayto.ai 同实例不同库（`waytoai_wt2`），互不写对方表。
+- **配置与密钥**：仅环境变量 / 0600 文件注入，缺 `EMIS_DB_*` 或 secret<32B 启动失败（只报变量名）；28 个文件、9 类模式扫描 0 命中（T-FB5-01）。
+- **文档**：新增 `docs/1.1.2/` 四件套（`spec.md` / `design.md` / `tasks.md` / `release-notes.md`）；根目录 `README.md` / `README.en.md` / `llms.txt` / `AGENTS.md` 同步 v1.1.2。
+- **已知限制**：单实例（state/限流/授权码去重进程内，禁止水平扩展）；真依赖冒烟与 golden JSON 未执行，部署后须补跑 11 端点冒烟；`/docs` 生产需关闭或加 basic auth；双实现写同一组表需观察审计一致性（建议单写多读）。
+
 ## 版本号：1.1.1
 - 更新日期：2026-11-19
 - 状态：安全基线补丁 + scope + 服务客户端（Java 后端已实施，测试通过；真实 GitHub/微信手工验证待执行）
@@ -72,3 +85,4 @@
 - **P1**（已完成，v1.1.0）：**GitHub App + 微信扫码**两条联合登录（Google/飞书/企微/任意 OIDC 由 dsh-java 自行接入）；短信/OTP 仍为后续候选
 - **P2**（已完成）：**spring-authorization-server 1.x** 标准化 OAuth2/OIDC 端点 + JWKS；dsh-java/DSH-Desktop/xiaolan 作为客户端/资源服务器接入
 - **P3**：`tenant_id` 硬隔离（MyBatis 行级隔离插件）+ 权限语义统一（`role_level`/`@RequiresRole` 与下游对齐）
+- **FastAPI 轨道**（v1.1.2，FB0–FB3 完成）：Java v1.1.1 契约等价 Python 实现，共用 `emisdb_2.0`，cPanel + wayto.ai 共享密钥验 token；不做 OIDC Provider；FB4 部署与全量契约测试待做
