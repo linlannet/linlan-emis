@@ -31,11 +31,16 @@ public class JwtUtil {
     }
 
     public String generateToken(Long userId, String userName, Integer roleLevel, Long tenantId) {
-        return generateToken(userId, userName, roleLevel, tenantId, null);
+        return generateToken(userId, userName, null, roleLevel, tenantId, null);
     }
 
     public String generateToken(Long userId, String userName, Integer roleLevel, Long tenantId,
                                 java.util.Set<String> scopes) {
+        return generateToken(userId, userName, null, roleLevel, tenantId, scopes);
+    }
+
+    public String generateToken(Long userId, String userName, String email, Integer roleLevel,
+                                Long tenantId, java.util.Set<String> scopes) {
         Date now = new Date();
         Date expiry = new Date(now.getTime() + expirationMs);
         var builder = Jwts.builder()
@@ -46,6 +51,9 @@ public class JwtUtil {
                 .claim("tenant_id", tenantId)
                 .issuedAt(now)
                 .expiration(expiry);
+        if (email != null && !email.isBlank()) {
+            builder.claim("email", email);
+        }
         if (scopes != null && !scopes.isEmpty()) {
             builder.claim("scope", String.join(" ", scopes));
         }
@@ -68,6 +76,10 @@ public class JwtUtil {
     public String getUserName(Claims claims) {
         String userName = claims.get("user_name", String.class);
         return userName != null ? userName : claims.get("userName", String.class);
+    }
+
+    public String getEmail(Claims claims) {
+        return claims.get("email", String.class);
     }
 
     public Integer getRoleLevel(Claims claims) {

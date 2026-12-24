@@ -27,6 +27,7 @@ public class FederatedProperties {
     private Http http = new Http();
     private RateLimit rateLimit = new RateLimit();
     private List<String> redirectWhitelist = new ArrayList<>();
+    private String cookiePath = "/api/auth/federated";
     private Audit audit = new Audit();
 
     @PostConstruct
@@ -186,6 +187,10 @@ public class FederatedProperties {
     public List<String> getRedirectWhitelist() { return redirectWhitelist; }
     public void setRedirectWhitelist(List<String> redirectWhitelist) {
         this.redirectWhitelist = redirectWhitelist == null ? new ArrayList<>() : redirectWhitelist;
+    }
+    public String getCookiePath() { return cookiePath; }
+    public void setCookiePath(String cookiePath) {
+        this.cookiePath = cookiePath == null || cookiePath.isBlank() ? "/api/auth/federated" : cookiePath;
     }
     public Audit getAudit() { return audit; }
     public void setAudit(Audit audit) { this.audit = audit; }

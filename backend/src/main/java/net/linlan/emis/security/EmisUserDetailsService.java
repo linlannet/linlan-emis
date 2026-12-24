@@ -32,6 +32,7 @@ public class EmisUserDetailsService implements UserDetailsService {
                 user.getRoleLevel(),
                 user.getUserName(),
                 user.getPassword(),
-                "0".equals(user.getStatus()));
+                "0".equals(user.getStatus()),
+                user.getEmail());
     }
 }

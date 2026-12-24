@@ -49,7 +49,7 @@
 - 统一构建命令：`cd backend && mvn -q -DskipTests clean package`。
 - 统一测试命令：`cd backend && mvn -q -Dtest=<Class> test`；集成测试类统一以 `IT` 结尾。
 - 测试红线：**禁止连接真实 GitHub / 微信**；provider 一律用 `@MockitoBean ProviderHttpClient` 打桩。
-- 文件路径均相对仓库根 `/Users/mac/Workspace/linlannet/linlan-emis`。
+- 文件路径均相对仓库根 `/Volumes/WORK/Workspace/linlaninfo/linlan-emis`。
 
 ### 0.4 任务统计
 

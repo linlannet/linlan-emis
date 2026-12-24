@@ -165,13 +165,16 @@ public class SecurityConfig {
                                 "denied=" + String.join(",", denied));
                     }
                 }
-                context.getClaims()
+                var claims = context.getClaims()
                         .subject(String.valueOf(user.getUserId()))
                         .claim("tenant_id", user.getTenantId())
                         .claim("role_level", user.getRoleLevel())
                         .claim("user_name", user.getUsername())
                         .claim("preferred_username", user.getUsername())
                         .claim("scope", scopeResolver.join(granted));
+                if (user.getEmail() != null && !user.getEmail().isBlank()) {
+                    claims.claim("email", user.getEmail());
+                }
                 return;
             }
             RegisteredClient client = clientOf(authentication);

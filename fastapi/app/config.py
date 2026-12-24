@@ -92,6 +92,7 @@ class Settings:
     # 联合登录（FB3 使用，本批次先固化配置入口）
     fed_state_ttl_seconds: int = 600
     fed_state_max_entries: int = 10_000
+    fed_state_cookie_path: str = "/api/auth/federated"
     redirect_whitelist: tuple[str, ...] = ()
     http_connect_timeout_seconds: int = 3
     http_read_timeout_seconds: int = 5
@@ -158,6 +159,9 @@ class Settings:
             cors_origins=tuple(x.strip() for x in raw_origins.split(",") if x.strip()),
             fed_state_ttl_seconds=_int("EMIS_FEDERATED_STATE_TTL_SECONDS", 600),
             fed_state_max_entries=_int("EMIS_FEDERATED_STATE_MAX_ENTRIES", 10_000),
+            fed_state_cookie_path=os.environ.get(
+                "EMIS_FEDERATED_COOKIE_PATH", "/api/auth/federated"
+            ).strip() or "/api/auth/federated",
             redirect_whitelist=tuple(x.strip() for x in raw_whitelist.split(",") if x.strip()),
             http_connect_timeout_seconds=_int("EMIS_FEDERATED_HTTP_CONNECT_TIMEOUT_SECONDS", 3),
             http_read_timeout_seconds=_int("EMIS_FEDERATED_HTTP_READ_TIMEOUT_SECONDS", 5),

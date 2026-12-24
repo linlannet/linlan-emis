@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -127,6 +128,30 @@ class FederatedLoginIT {
                         .header("X-User-Id", "1")
                         .header("X-Tenant-Id", "999"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void redirectModeCallbackCarriesTokenInFragment() throws Exception {
+        stubGithub("44444", "redirect-user");
+
+        MvcResult authorize = mockMvc.perform(get("/api/auth/federated/github/authorize")
+                        .param("response_mode", "redirect"))
+                .andExpect(status().isFound())
+                .andReturn();
+        String location = authorize.getResponse().getHeader("Location");
+        String state = UriComponentsBuilder.fromUriString(location).build()
+                .getQueryParams().getFirst("state");
+        String cookie = authorize.getResponse().getHeader("Set-Cookie")
+                .split(";")[0].split("=", 2)[1];
+
+        MvcResult callback = mockMvc.perform(get("/api/auth/federated/github/callback")
+                        .param("code", "gh-redirect-code")
+                        .param("state", state)
+                        .cookie(new Cookie("EMIS_FED_STATE", cookie)))
+                .andExpect(status().isFound())
+                .andReturn();
+        assertThat(callback.getResponse().getHeader("Location"))
+                .contains("#access_token=");
     }
 
     private void stubGithub(String id, String login) {

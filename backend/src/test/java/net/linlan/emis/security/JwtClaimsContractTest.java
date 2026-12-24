@@ -33,13 +33,15 @@ import static org.mockito.Mockito.when;
 
 /**
  * 令牌 claims 契约测试：验证两条签发路径使用同一套 claims。
- * 统一契约：sub = userId；tenant_id / role_level / user_name（+ preferred_username）使用 snake_case。
+ * 统一契约：sub = userId；tenant_id / role_level / user_name（+ preferred_username）使用 snake_case；
+ * email 为可选 claim，有值时供 wayto.ai 提交需求时做联系人快照。
  */
 class JwtClaimsContractTest {
 
     @Test
     void sasTokenCustomizerWritesUnifiedClaims() throws Exception {
-        EmisUserDetails user = new EmisUserDetails(7L, 1024L, 1, "alice", "secret", true);
+        EmisUserDetails user = new EmisUserDetails(7L, 1024L, 1, "alice", "secret", true,
+                "alice@example.com");
         JwtEncodingContext context = mock(JwtEncodingContext.class);
         JwtClaimsSet.Builder claims = JwtClaimsSet.builder();
         when(context.getPrincipal()).thenReturn(
@@ -62,6 +64,7 @@ class JwtClaimsContractTest {
         assertEquals(1, number(jwt.getClaim("role_level")).intValue());
         assertEquals("alice", jwt.getClaimAsString("user_name"));
         assertEquals("alice", jwt.getClaimAsString("preferred_username"));
+        assertEquals("alice@example.com", jwt.getClaimAsString("email"));
         assertNull(jwt.getClaim("tenantId"));
         assertNull(jwt.getClaim("roleLevel"));
         assertNull(jwt.getClaim("userName"));
@@ -71,15 +74,21 @@ class JwtClaimsContractTest {
     void legacyJwtUtilAlsoWritesUnifiedClaims() {
         JwtUtil jwtUtil = new JwtUtil("linlan-emis-test-secret-0123456789abcdef", 60_000L);
 
-        Claims claims = jwtUtil.parseToken(jwtUtil.generateToken(7L, "alice", 1, 1024L));
+        Claims claims = jwtUtil.parseToken(
+                jwtUtil.generateToken(7L, "alice", "alice@example.com", 1, 1024L,
+                        (java.util.Set<String>) null));
 
         assertEquals("7", claims.getSubject());
         assertEquals("alice", jwtUtil.getUserName(claims));
+        assertEquals("alice@example.com", jwtUtil.getEmail(claims));
         assertEquals(1, jwtUtil.getRoleLevel(claims));
         assertEquals(1024L, jwtUtil.getTenantId(claims));
         assertNull(claims.get("userName"));
         assertNull(claims.get("roleLevel"));
         assertNull(claims.get("tenantId"));
+
+        Claims legacyClaims = jwtUtil.parseToken(jwtUtil.generateToken(7L, "alice", 1, 1024L));
+        assertNull(legacyClaims.get("email"));
     }
 
     private static Number number(Object value) {

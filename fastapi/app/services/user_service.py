@@ -25,6 +25,7 @@ def _to_login(user: EmisUser, settings: Settings) -> LoginResponse:
         tenant_id=user.tenant_id,
         scopes=settings.scopes_for(user.role_level),
         settings=settings,
+        email=user.email,
     )
     return LoginResponse(
         token=token,

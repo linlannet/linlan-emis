@@ -123,7 +123,8 @@ public class FederatedLoginService {
 
             if (federatedState.responseMode() == FederatedState.ResponseMode.REDIRECT) {
                 sessionBridge.establish(request, response, user);
-                return CallbackResult.redirect(redirectWhitelist.resolve(federatedState.redirectTarget()));
+                return CallbackResult.redirect(
+                        redirectWhitelist.resolve(federatedState.redirectTarget()), loginResponse);
             }
             return CallbackResult.json(loginResponse);
         } catch (FederatedException ex) {
@@ -162,8 +163,8 @@ public class FederatedLoginService {
             return new CallbackResult(false, loginResponse, null, null);
         }
 
-        public static CallbackResult redirect(String target) {
-            return new CallbackResult(true, null, null, target);
+        public static CallbackResult redirect(String target, LoginResponse loginResponse) {
+            return new CallbackResult(true, loginResponse, null, target);
         }
 
         public static CallbackResult binding(BindResult bindResult) {

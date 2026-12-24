@@ -44,7 +44,7 @@ class UserServiceTest {
         request.setTenantId(999L);
         when(userMapper.findByUserName("new-user")).thenReturn(null);
         when(encoder.encode("pass1234")).thenReturn("encoded");
-        when(jwtUtil.generateToken(anyLong(), anyString(), any(), any())).thenReturn("token");
+        when(jwtUtil.generateToken(anyLong(), anyString(), any(), any(), any(), any())).thenReturn("token");
 
         userService.register(request);
 

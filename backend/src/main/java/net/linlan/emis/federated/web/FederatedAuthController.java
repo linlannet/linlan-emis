@@ -36,6 +36,8 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
@@ -131,8 +133,14 @@ public class FederatedAuthController {
         FederatedLoginService.CallbackResult result =
                 loginService.handleCallback(provider, code, state, error, request, response);
         if (result.redirect()) {
+            String target = result.redirectTarget();
+            if (result.loginResponse() != null && result.loginResponse().getToken() != null) {
+                String separator = target.contains("#") ? "&" : "#";
+                target = target + separator + "access_token="
+                        + URLEncoder.encode(result.loginResponse().getToken(), StandardCharsets.UTF_8);
+            }
             return ResponseEntity.status(HttpStatus.FOUND)
-                    .location(URI.create(result.redirectTarget()))
+                    .location(URI.create(target))
                     .build();
         }
         return ResponseEntity.ok(Result.success(result.payload()));

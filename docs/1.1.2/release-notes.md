@@ -1,7 +1,7 @@
-# v1.1.2 交付记录（FastAPI 版接口复刻：FB0–FB3 完成，部署待做）
+# v1.1.2 交付记录（FastAPI 版接口复刻：FB0–FB4 完成，已部署）
 
-> 日期：2026-12-16 ｜ 需求：`docs/1.1.2/spec.md` ｜ 设计：`docs/1.1.2/design.md` ｜ 任务：`docs/1.1.2/tasks.md`
-> **当前状态：FB0–FB3 代码完成并通过语法/静态校验；FB4 cPanel 部署未启动；T-FB5-02（Java mvn 回归）与 FB0-01（golden JSON 采集）需 Java 实跑环境，本轮未执行。**
+> 日期：2026-12-16（初版）/ 2026-12-24（FB4 部署补记）｜ 需求：`docs/1.1.2/spec.md` ｜ 设计：`docs/1.1.2/design.md` ｜ 任务：`docs/1.1.2/tasks.md`
+> **当前状态：FB0–FB3 代码完成并通过语法/静态校验；FB4 已部署到 `https://wayto.ai/emis/api/***`（2026-12-24，`/emis/health` 200、11 端点挂载、鉴权正常）；GitHub/微信 provider 待注入真实凭证启用；T-FB5-02（Java mvn 回归）与 FB0-01（golden JSON 采集）需 Java 实跑环境，本轮未执行。**
 
 ## 1. 交付范围
 
@@ -11,7 +11,7 @@
 | FB1 骨架与数据层 | create_app 工厂、config/database/models、wsgi.py、requirements.txt、.env.example | 已实施 |
 | FB2 账号认证 | JWT/ContextVar/限流/本地审计 + login/register/me/user delete 4 端点 | 已实施 |
 | FB3 联合登录 | state/Cookie/PKCE/白名单/provider + 7 端点 + 联合审计 | 已实施 |
-| FB4 集成与部署 | cPanel app 注册、wayto.ai 验 token 对接、全量契约测试 | **待做**（需真实环境变量与 cPanel） |
+| FB4 集成与部署 | cPanel app 注册、wayto.ai 验 token 对接、全量契约测试 | **已部署**（2026-12-24，`https://wayto.ai/emis/api/***`；provider 待凭证） |
 | FB5 收口 | T-FB5-01 口令/密钥扫描、T-FB5-03 发布说明 | 已实施 |
 | FB5 其余 | T-FB5-02（mvn 回归）、FB0-01 golden JSON | 未执行（需 Java 实跑/依赖环境） |
 
@@ -83,3 +83,14 @@
 | --- | --- |
 | 2026-12-16 | 创建 v1.1.2 发布说明；FB0–FB3 代码完成，FB4 部署待做 |
 | 2026-12-16 | T-FB5-01 口令/密钥扫描完成（28 文件 0 命中）；T-FB5-03 本说明发布 |
+| 2026-12-24 | FB4 部署完成：FastAPI 版部署到 `https://wayto.ai/emis/api/***`（app_uri=`/emis`，复用 `waytoai_wtdb10` 新建 8 张表），含 5 处 redirect fragment / Cookie path / email claim 补丁；`/emis/health` 200、11 端点挂载、鉴权正常；GitHub/微信 provider 待凭证启用。详见 `docs/1.1.2/deployment-wayto-ai.md` |
+
+## 9. FB4 部署补记（2026-12-24）
+
+实际部署与原设计差异（以 `docs/1.1.2/deployment-wayto-ai.md` 为准）：
+
+- **挂载路径**：由 `/auth` 调整为 `/emis`（`https://wayto.ai/emis/api/***`），`EMIS_FEDERATED_COOKIE_PATH=/emis/api/auth/federated`。
+- **数据库**：由独立库 `emisdb_2.0` 调整为同实例复用 `waytoai_wtdb10`，仅新建 `emis_*` / `oauth2_*` 共 8 张表，与 wayto.ai 业务表隔离。
+- **代码补丁**：新增 `EMIS_FEDERATED_COOKIE_PATH`、redirect 回调 `#access_token=` fragment、JWT `email` claim（5 个文件 + 2 个测试），对齐 `linlan.net/emis` / `wayto.ai/emis` 双重部署场景。
+- **前端对接**：`AUTH_BASE` 需指向 `https://wayto.ai/emis`；`LoginView` / `AuthCallbackView` 已按 fragment token 改造。
+- **待办**：GitHub OAuth App 申请与凭证注入、微信网站应用 AppID 确认、provider 启用后 11 端点冒烟与 Java `mvn` 回归。

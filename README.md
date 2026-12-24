@@ -142,6 +142,7 @@ export EMIS_RATE_LIMIT_TRUST_FORWARDED_FOR=false
 配置全部通过环境变量注入，仓库内 yml 不含密钥：
 
 ```bash
+# 本地开发
 export EMIS_FEDERATED_GITHUB_ENABLED=true
 export EMIS_FEDERATED_GITHUB_CLIENT_ID=<GitHub App client_id>
 export EMIS_FEDERATED_GITHUB_CLIENT_SECRET=<GitHub App client_secret>
@@ -151,7 +152,18 @@ export EMIS_FEDERATED_WECHAT_ENABLED=true
 export EMIS_FEDERATED_WECHAT_APP_ID=<开放平台网站应用 AppID>
 export EMIS_FEDERATED_WECHAT_APP_SECRET=<AppSecret>
 export EMIS_FEDERATED_WECHAT_REDIRECT_URI=http://localhost:8080/api/auth/federated/wechat/callback
+
+# 生产部署在 https://wayto.ai/emis/（app_uri=/emis，FastAPI 版）
+export EMIS_FEDERATED_GITHUB_REDIRECT_URI=https://wayto.ai/emis/api/auth/federated/github/callback
+export EMIS_FEDERATED_WECHAT_REDIRECT_URI=https://wayto.ai/emis/api/auth/federated/wechat/callback
+# 必须覆盖 Cookie 路径，否则回调收不到 state Cookie（40111）
+export EMIS_FEDERATED_COOKIE_PATH=/emis/api/auth/federated
+export EMIS_FEDERATED_REDIRECT_WHITELIST=https://wayto.ai/login/callback
+export EMIS_CORS_ORIGINS=https://wayto.ai
 ```
+
+> `redirect` 模式回调会把签发的 JWT 放到回跳地址的 fragment（`...#access_token=...`），供 wayto.ai 前端落盘；fragment 不进入服务器访问日志。微信开放平台「授权回调域名」需填 `wayto.ai`（若同时部署 `linlan.net/emis` 则填 `linlan.net`）。
+> FastAPI 版已部署到 `https://wayto.ai/emis/api/***`，部署细节、5 处代码补丁与 GitHub OAuth App 申请步骤见 `docs/1.1.2/deployment-wayto-ai.md`。
 
 > `emis.tenant.header-trust-enabled` 默认 `false`：不可信 `X-Role-Level` / `X-User-Id` / `X-Tenant-Id` 不再覆盖 JWT 身份；仅可信服务间链路可显式开启。
 
@@ -163,7 +175,7 @@ export EMIS_FEDERATED_WECHAT_REDIRECT_URI=http://localhost:8080/api/auth/federat
 - **令牌与集成**：与 Java 共享 `EMIS_JWT_SECRET`（≥32B），HS256 claim 为 `sub`（字符串 userId）/ `user_name` / `preferred_username` / `role_level` / `tenant_id` / `scope` / `iat` / `exp`，24h；wayto.ai 本地验签、`sub` 作 user_id、按 token 的 `tenant_id` 过滤业务表；角色映射 0/1/2 → 管理员/服务商/普通用户。
 - **安全**：请求身份只从 ContextVar 取（禁止 query/body/header 注入）；state 一次性 + `EMIS_FED_STATE` SHA-256 摘要 Cookie（Path=`/api/auth/federated`、Max-Age=600、HttpOnly、SameSite=Lax、非 localhost 加 Secure）；PKCE S256；重定向白名单；限流 register 5 / authorize 20 / callback 30 / local-login 10 每分钟；subject 掩码；本地/联合审计分表写入。
 - **运行约束**：单实例（state/限流/授权码去重进程内，禁止水平扩展）；`EMIS_DOCS_ENABLED=false`（或 basic auth）、CORS 收紧为 wayto.ai 域名、生产关 debug；密钥仅环境变量 / 0600 文件。
-- **当前状态**：FB0–FB3 代码完成并通过语法/静态校验，口令/密钥扫描 0 命中；FB4 cPanel 部署与 wayto.ai 对接待做；真依赖冒烟、golden JSON 采集与 Java `mvn` 回归未执行，部署后须补跑 11 端点冒烟。详见 `docs/1.1.2/release-notes.md`。
+- **当前状态**：FB0–FB3 代码完成并通过语法/静态校验，口令/密钥扫描 0 命中；FB4 已部署到 `https://wayto.ai/emis/api/***`（`/emis/health` 200、11 端点挂载、鉴权正常，复用 `waytoai_wtdb10` 并新建 8 张表，含 5 处 redirect/Cookie-path/email 补丁）；GitHub/微信 provider 待注入真实凭证后启用。真依赖冒烟、golden JSON 采集与 Java `mvn` 回归未执行，启用 provider 后须补跑 11 端点冒烟。详见 `docs/1.1.2/release-notes.md` 与 `docs/1.1.2/deployment-wayto-ai.md`。
 
 ## 模块
 

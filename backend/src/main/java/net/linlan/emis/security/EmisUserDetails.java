@@ -18,15 +18,26 @@ public class EmisUserDetails implements UserDetails {
     private final String username;
     private final String password;
     private final boolean enabled;
+    private final String email;
 
     public EmisUserDetails(Long userId, Long tenantId, Integer roleLevel,
                            String username, String password, boolean enabled) {
+        this(userId, tenantId, roleLevel, username, password, enabled, null);
+    }
+
+    public EmisUserDetails(Long userId, Long tenantId, Integer roleLevel,
+                           String username, String password, boolean enabled, String email) {
         this.userId = userId;
         this.tenantId = tenantId;
         this.roleLevel = roleLevel;
         this.username = username;
         this.password = password;
         this.enabled = enabled;
+        this.email = email;
+    }
+
+    public String getEmail() {
+        return email;
     }
 
     public Long getUserId() {

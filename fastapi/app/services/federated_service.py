@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 from datetime import datetime
+from urllib.parse import quote
 
 from fastapi import Request
 from sqlalchemy import func, select, update
@@ -47,6 +48,12 @@ def _truncate(value: str | None, limit: int) -> str | None:
     return value if value is None or len(value) <= limit else value[:limit]
 
 
+def with_token_fragment(target: str, token: str) -> str:
+    """把 token 放进重定向目标 fragment：不随请求发往服务器，也不进访问日志。"""
+    separator = "&" if "#" in target else "#"
+    return f"{target}{separator}access_token={quote(token, safe='')}"
+
+
 def _time_string(value: datetime | None) -> str | None:
     return value.strftime("%Y-%m-%dT%H:%M:%S") if value else None
 
@@ -59,6 +66,7 @@ def _issue_login(user: EmisUser, settings: Settings) -> LoginResponse:
         tenant_id=user.tenant_id,
         scopes=settings.scopes_for(user.role_level),
         settings=settings,
+        email=user.email,
     )
     return LoginResponse(
         token=token,
@@ -445,7 +453,10 @@ def handle_callback(
 
         if federated_state.response_mode == "redirect":
             target = resolve_redirect(federated_state.redirect_target)
-            return CallbackResult(redirect=True, redirect_target=target)
+            return CallbackResult(
+                redirect=True,
+                redirect_target=with_token_fragment(target, response.token),
+            )
         return CallbackResult(redirect=False, payload=response)
     except FederatedException as exc:
         federated_audit.reject(

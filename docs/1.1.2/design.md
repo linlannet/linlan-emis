@@ -362,7 +362,7 @@ python-dotenv
 | R1 | `EMIS_DB_*` 的真实值 | 部署时环境变量注入，不得写入仓库 |
 | R2 | `EMIS_JWT_SECRET` 的真实值 | 部署时注入；轮换会导致所有 HS256 token 失效，需窗口期 |
 | R3 | GitHub App 私钥 PEM 路径与 kid | 按 `EMIS_OAUTH2_JWK_PRIVATE_KEY_PATH` 模式挂载 |
-| R4 | wayto.ai 在 cPanel 的数据库是否与 `emisdb_2.0` 同一实例 | 【决定】同实例不同库：EMIS 用 `emisdb_2.0`，wayto.ai 用独立库 `waytoai_wt10`（2026-12-16 由 `db_create` 创建，用户期望名 `waytodb_1.0` 因 cPanel 命名规则映射为 wt10），凭据分别注入，避免双写冲突 |
+| R4 | wayto.ai 在 cPanel 的数据库是否与 `emisdb_2.0` 同一实例 | 【决定】同实例不同库：EMIS 用 `emisdb_2.0`，wayto.ai 本地逻辑库 `waytoaidb_10`、远端物理库 `waytoai_wtdb10`（账号 `waytoai_wtdb10`，2026-12-18 创建并导入），凭据分别注入，避免双写冲突 |
 
 ---
 

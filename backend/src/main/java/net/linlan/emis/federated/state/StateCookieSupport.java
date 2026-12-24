@@ -3,6 +3,7 @@ package net.linlan.emis.federated.state;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
@@ -20,10 +21,14 @@ public class StateCookieSupport {
     private static final String COOKIE_PATH = "/api/auth/federated";
     private static final int MAX_AGE_SECONDS = 600;
 
+    @Value("${emis.federated.cookie-path:/api/auth/federated}")
+    private String cookiePath;
+
     public void write(HttpServletRequest request, HttpServletResponse response, String state) {
+        String path = cookiePath == null || cookiePath.isBlank() ? COOKIE_PATH : cookiePath;
         StringBuilder cookie = new StringBuilder()
                 .append(COOKIE_NAME).append('=').append(digest(state))
-                .append("; Path=").append(COOKIE_PATH)
+                .append("; Path=").append(path)
                 .append("; Max-Age=").append(MAX_AGE_SECONDS)
                 .append("; HttpOnly; SameSite=Lax");
         if (isSecureRequired(request)) {

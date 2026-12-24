@@ -100,6 +100,7 @@ emis:
       callback-per-minute: ${EMIS_FEDERATED_RATE_LIMIT_CALLBACK_PER_MINUTE:30}
       local-login-per-minute: ${EMIS_FEDERATED_RATE_LIMIT_LOCAL_LOGIN_PER_MINUTE:10}
     redirect-whitelist: ${EMIS_FEDERATED_REDIRECT_WHITELIST:}
+    cookie-path: ${EMIS_FEDERATED_COOKIE_PATH:/api/auth/federated}
     audit:
       enabled: ${EMIS_FEDERATED_AUDIT_ENABLED:true}
   rate-limit:

@@ -1,7 +1,7 @@
 """HS256 JWT 签发/校验与权限依赖（对齐 JwtUtil + JwtAuthenticationFilter）。
 
-claim 精确对齐 design.md 8.3 Q2：
-sub / user_name / preferred_username / role_level / tenant_id / scope / iat / exp。
+claim 精确对齐 design.md 8.3 Q2，并补充可选 email：
+sub / user_name / preferred_username / role_level / tenant_id / scope / iat / exp / email。
 """
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ def create_token(
     tenant_id: int | None,
     scopes: list[str] | tuple[str, ...] | set[str] | None = None,
     settings: Settings | None = None,
+    email: str | None = None,
 ) -> str:
     """签发平台 token（HS256，24h）。"""
     cfg = settings or get_settings()
@@ -45,6 +46,8 @@ def create_token(
         claims["tenant_id"] = int(tenant_id)
     if scopes:
         claims["scope"] = " ".join(scopes)
+    if email and email.strip():
+        claims["email"] = email
     return jwt.encode(claims, cfg.jwt_secret, algorithm="HS256")
 
 

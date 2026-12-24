@@ -25,7 +25,7 @@ public class AsSessionBridge {
     public void establish(HttpServletRequest request, HttpServletResponse response, EmisUser user) {
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         EmisUserDetails details = new EmisUserDetails(user.getUserId(), user.getTenantId(), user.getRoleLevel(),
-                user.getUserName(), user.getPassword(), true);
+                user.getUserName(), user.getPassword(), true, user.getEmail());
         UsernamePasswordAuthenticationToken authentication = UsernamePasswordAuthenticationToken.authenticated(
                 details, null, AuthorityUtils.createAuthorityList("ROLE_USER"));
         authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));

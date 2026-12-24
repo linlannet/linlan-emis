@@ -133,8 +133,8 @@ public class UserService {
 
     private LoginResponse toLogin(EmisUser user) {
         LoginResponse response = new LoginResponse();
-        response.setToken(jwtUtil.generateToken(user.getUserId(), user.getUserName(), user.getRoleLevel(),
-                user.getTenantId(), scopeResolver.resolve(user.getRoleLevel())));
+        response.setToken(jwtUtil.generateToken(user.getUserId(), user.getUserName(), user.getEmail(),
+                user.getRoleLevel(), user.getTenantId(), scopeResolver.resolve(user.getRoleLevel())));
         response.setUserId(user.getUserId());
         response.setUserName(user.getUserName());
         response.setNickName(user.getNickName());

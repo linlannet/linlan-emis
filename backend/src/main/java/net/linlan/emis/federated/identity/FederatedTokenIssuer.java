@@ -22,7 +22,7 @@ public class FederatedTokenIssuer {
 
     public LoginResponse issue(EmisUser user) {
         LoginResponse response = new LoginResponse();
-        response.setToken(jwtUtil.generateToken(user.getUserId(), user.getUserName(),
+        response.setToken(jwtUtil.generateToken(user.getUserId(), user.getUserName(), user.getEmail(),
                 user.getRoleLevel(), user.getTenantId(), scopeResolver.resolve(user.getRoleLevel())));
         response.setUserId(user.getUserId());
         response.setUserName(user.getUserName());

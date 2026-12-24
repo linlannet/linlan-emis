@@ -151,7 +151,7 @@ def write_cookie(response: Response, request: Request, state: str) -> None:
     response.set_cookie(
         key=COOKIE_NAME,
         value=digest(state),
-        path=COOKIE_PATH,
+        path=get_settings().fed_state_cookie_path or COOKIE_PATH,
         max_age=COOKIE_MAX_AGE,
         httponly=True,
         samesite="Lax",

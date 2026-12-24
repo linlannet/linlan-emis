@@ -27,9 +27,10 @@ class FederatedTokenIssuerTest {
         user.setRoleLevel(2);
         user.setUserName("gh_12345");
         user.setNickName("Octocat");
+        user.setEmail("linlannet@163.com");
 
         LoginResponse response = issuer.issue(user);
-        String localToken = jwtUtil.generateToken(user.getUserId(), user.getUserName(),
+        String localToken = jwtUtil.generateToken(user.getUserId(), user.getUserName(), user.getEmail(),
                 user.getRoleLevel(), user.getTenantId(), scopeResolver.resolve(user.getRoleLevel()));
 
         assertThat(response.getToken()).isNotBlank();
@@ -41,6 +42,7 @@ class FederatedTokenIssuerTest {
         assertThat(federatedClaims.get("tenant_id", Integer.class)).isEqualTo(2);
         assertThat(federatedClaims.get("role_level", Integer.class)).isEqualTo(2);
         assertThat(federatedClaims.get("user_name", String.class)).isEqualTo("gh_12345");
+        assertThat(federatedClaims.get("email", String.class)).isEqualTo("linlannet@163.com");
         assertThat(federatedClaims.get("scope", String.class)).contains("openid").contains("tenant");
         assertThat(federatedClaims.getExpiration().getTime() - federatedClaims.getIssuedAt().getTime())
                 .isEqualTo(86_400_000L);
