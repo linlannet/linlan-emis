@@ -118,3 +118,16 @@ EMIS_FEDERATED_GITHUB_REDIRECT_URI=https://wayto.ai/emis/api/auth/federated/gith
 ## 五、前端配合项
 - `frontend/src/api/index.ts` 的 `AUTH_BASE` 当前默认 `https://linlan.net/emis`，需改为 `https://wayto.ai/emis`（或构建时注入 `VITE_AUTH_URL=https://wayto.ai/emis`）。
 - `LoginView.vue` 与 `AuthCallbackView.vue` 已按 EMIS 对接改造（跳绝对地址 + `sessionStorage` 保存回跳 + 读 `#access_token` fragment），无需改逻辑。
+
+## 六、体验租户幂等播种（2026-12-28 补记）
+
+**现象**：GitHub 授权成功后自动开户报 `40314 体验通道已关闭，请联系管理员`。
+
+**根因**：`federated_service.provision` 要求 `emis_tenant` 中存在 `tenant_id = EMIS_FEDERATED_PROVISIONING_DEFAULT_TENANT_ID`（默认 `2`）、`status='0'` 的体验租户。Java 版由 `DataInitializer.seedExperienceTenant()` 启动时幂等播种 `(2, '体验租户', '0')`，但 wayto.ai 只部署 FastAPI、无 Java 进程，`schema.sql` 也只建表不带种子行，空库导致查不到租户。
+
+**修复**（对齐 Java 播种语义，仅告警、不阻断启动）：
+- `fastapi/app/database.py` 新增 `seed_experience_tenant()`：按 `tenant_name='体验租户'` 幂等查询，不存在则插入 `emis_tenant (2, '体验租户', '0', NOW())`，主键冲突只告警。
+- `fastapi/app/main.py` 在 `lifespan` 中 `check_connectivity()` 之后调用 `seed_experience_tenant()`。
+- **cPanel 适配**：`a2wsgi.ASGIMiddleware` 的 `lifespan` 分支仅空回应 `lifespan.startup.complete`，不会真正执行 FastAPI lifespan。故在 `wsgi.py` 启动时显式调用一次 `seed_experience_tenant()`（`try/except` 包裹，仅告警不阻断），保证 LSWSGI 环境生效；标准 ASGI 部署（uvicorn 等）仍由 lifespan 负责。
+
+**线上配置**：`EMIS_FEDERATED_PROVISIONING_DEFAULT_TENANT_ID=2`、`EMIS_REGISTER_DEFAULT_TENANT_ID=2`；`emis_tenant` 清空后触发请求自动补回，`SELECT tenant_id, tenant_name, status FROM emis_tenant` 确认为 `((2, '体验租户', '0'),)`。

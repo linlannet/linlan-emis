@@ -13,7 +13,7 @@ from starlette.middleware.cors import CORSMiddleware
 
 from .config import get_settings
 from .context import reset_identity, set_identity
-from .database import check_connectivity, dispose_engine
+from .database import check_connectivity, dispose_engine, seed_experience_tenant
 from .errors import AuthError, DomainError, FederatedException, FederatedNotFoundException
 from .routes.auth import router as auth_router
 from .routes.federated import router as federated_router
@@ -30,6 +30,7 @@ def create_app(*, skip_db_check: bool = False) -> FastAPI:
     async def lifespan(app: FastAPI):
         if not settings.skip_db_check and not skip_db_check:
             check_connectivity()
+            seed_experience_tenant()
         yield
         dispose_engine()
 

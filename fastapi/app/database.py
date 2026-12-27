@@ -4,12 +4,15 @@
 """
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from .config import get_settings
+
+log = logging.getLogger("emis.database")
 
 
 class Base(DeclarativeBase):
@@ -59,6 +62,34 @@ def check_connectivity() -> None:
     """启动连通性校验（E-01：失败即退出，不降级启动）。"""
     with get_engine().connect() as conn:
         conn.execute(text("SELECT 1"))
+
+
+def seed_experience_tenant() -> None:
+    """幂等播种体验租户 tenant_id=2（对齐 Java DataInitializer.seedExperienceTenant）。
+
+    wayto.ai 仅部署 FastAPI，无 Java DataInitializer 启动播种；空库时自动开户
+    因查不到 status='0' 的体验租户返回 40314。此处按 tenant_name 幂等补种，
+    仅告警、不阻断启动。
+    """
+    from sqlalchemy.exc import IntegrityError
+
+    with get_engine().begin() as conn:
+        existing = conn.execute(
+            text("SELECT tenant_id FROM emis_tenant WHERE tenant_name = '体验租户'")
+        ).first()
+        if existing is not None:
+            return
+        try:
+            conn.execute(
+                text(
+                    "INSERT INTO emis_tenant (tenant_id, tenant_name, status, created_at) "
+                    "VALUES (2, '体验租户', '0', NOW())"
+                )
+            )
+        except IntegrityError:
+            log.warning(
+                "体验租户 ID 2 已被占用，请运维核对 EMIS_FEDERATED_PROVISIONING_DEFAULT_TENANT_ID"
+            )
 
 
 def dispose_engine() -> None:
