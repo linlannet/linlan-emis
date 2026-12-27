@@ -68,3 +68,7 @@ dist/
 .pnpm-store/
 *.tsbuildinfo
 coverage/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
