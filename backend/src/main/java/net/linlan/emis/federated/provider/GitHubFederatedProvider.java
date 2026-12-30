@@ -58,6 +58,7 @@ public class GitHubFederatedProvider implements FederatedProvider {
         query.put("client_id", gh.getClientId());
         query.put("redirect_uri", gh.getRedirectUri());
         query.put("state", state);
+        query.put("scope", "read:user user:email");
         query.put("code_challenge", codeChallenge);
         query.put("code_challenge_method", "S256");
         return GitHubEndpoints.AUTHORIZE_URL + "?" + toQuery(query);

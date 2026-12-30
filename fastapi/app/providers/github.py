@@ -82,6 +82,7 @@ class GitHubProvider:
             "client_id": self.settings.github_client_id,
             "redirect_uri": self.settings.github_redirect_uri,
             "state": state,
+            "scope": "read:user user:email",
             "code_challenge": code_challenge or "",
             "code_challenge_method": "S256",
         }
